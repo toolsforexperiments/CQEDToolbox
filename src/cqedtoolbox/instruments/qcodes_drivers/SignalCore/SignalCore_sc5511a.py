@@ -882,6 +882,7 @@ class SignalCore_SC5511A(Instrument):
         """
         logging.info(__name__ + ' : Getting reference source')
         self._handle = ctypes.c_void_p(self._dll.sc5511a_open_device(self._serial_number))
+        self._dll.sc5511a_get_device_status(self._handle, ctypes.byref(self._device_status))
         enabled = self._device_status.operate_status_t.ext_ref_lock_enable
         self._dll.sc5511a_close_device(self._handle)
         return enabled
