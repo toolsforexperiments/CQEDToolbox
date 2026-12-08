@@ -15,6 +15,41 @@ from labcore.analysis.fit import Fit, FitResult
 hbar = 1.054571817e-34
 kB = 1.380649e-23
 
+
+def _edge_phase(coordinates: np.ndarray, data: np.ndarray, x_ref: float = 0.0) -> Tuple[float, float]:
+    """Estimate the background phase slope and the phase at ``x_ref`` from both edges of a trace,
+    without depending on where the phase wraps.
+
+    The slope is the average phase step between neighbouring points over the first and last 10%
+    of the trace (at least 3 points each). The offset is the circular mean of those edge points after
+    removing the slope. This is valid while the phase changes by less than pi from one point to the next.
+
+    Parameters
+    ----------
+    coordinates
+        1d array of frequencies, evenly spaced.
+    data
+        1d complex array.
+    x_ref
+        frequency at which the returned phase offset is evaluated.
+
+    Returns
+    -------
+    tuple
+        (slope in rad per coordinate unit, phase at ``x_ref`` in rad)
+    """
+    coordinates = np.asarray(coordinates, dtype=float)
+    data = np.asarray(data, dtype=complex)
+    n = max(data.size // 10, 3)
+    dx = np.mean(np.diff(coordinates))
+    step = (np.sum(data[1:n] * np.conj(data[:n - 1]))
+            + np.sum(data[-n + 1:] * np.conj(data[-n:-1])))
+    slope = np.angle(step) / dx
+    edges = np.r_[0:n, data.size - n:data.size]
+    offset = np.angle(np.mean(data[edges] * np.exp(-1j * slope * (coordinates[edges] - x_ref))))
+    return float(slope), float(offset)
+
+
 class ReflectionResponse(Fit):
 
     @staticmethod
@@ -76,6 +111,8 @@ class ReflectionResponse(Fit):
         amp = np.abs(np.concatenate((data[:data.size // 10], data[-data.size // 10:]))).mean()
         dip_loc = np.argmax(np.abs(np.abs(data) - amp))
         guess_f_0 = coordinates[dip_loc]
+        slope, phase_offset = _edge_phase(coordinates, data, x_ref=guess_f_0)
+        raw_data = np.asarray(data, dtype=complex)
 
         data = moving_average(data)
         depth = amp - np.abs(data[dip_loc])
@@ -84,11 +121,12 @@ class ReflectionResponse(Fit):
         guess_Q_tot = guess_f_0 / kappa
         # print(guess_Q_tot)
 
-        [slope, _] = np.polyfit(coordinates[:data.size // 10], np.angle(data[:data.size // 10], deg=False), 1)
-        phase_offset = np.angle(data[0]) + slope * (coordinates[dip_loc] - coordinates[0])
         correction = amp * np.exp(1j * phase_offset)
-        # print(data[dip_loc]/correction)
-        guess_Q_e = 2 * guess_Q_tot / (1 - np.abs(data[dip_loc]/correction))
+        # On resonance the ideal response is -(Q_i - Q_e) / (Q_i + Q_e): in phase with the background when
+        # undercoupled (Q_e > Q_i), opposite to it when overcoupled (the phase then winds a full 2pi across
+        # the resonance). With the signed value r, Q_e = 2 Q_tot / (1 - r) holds in both regimes.
+        r = np.clip(np.real(raw_data[dip_loc] / correction), -0.95, 0.95)
+        guess_Q_e = 2 * guess_Q_tot / (1 - r)
         guess_Q_i = 1 / (1 / guess_Q_tot - 1 / guess_Q_e)
 
         return dict(
@@ -107,12 +145,16 @@ class HangerResponseBruno(Fit):
     @staticmethod
     def model(coordinates: np.ndarray, A: float, f_0: float, Q_i: float, Q_e_mag: float, theta: float, phase_offset: float,
               phase_slope: float, transmission_slope: float):
-        r"""A (1 + alpha * (x - f_0)/f_0) (1 - Q_l/|Q_e| exp(i \theta) / (1 + 2i Q_l (x-f_0)/f_0)) exp(i(\phi_v f_0
-        + phi_0))"""
+        r"""A (1 + alpha * (x - f_0)/f_0) (1 - Q_l/|Q_e| exp(i \theta) / (1 + 2i Q_l (x-f_0)/f_0))
+        exp(i(\phi_v (x - f_0) + \phi_0))
+
+        The background phase is measured from f_0: phase_offset is the background phase at f_0 and
+        phase_slope is in rad per coordinate unit.
+        """
 
         x = coordinates
         amp_correction = A * (1 + transmission_slope * (x - f_0)/f_0)
-        phase_correction = np.exp(1j*(phase_slope * x + phase_offset))
+        phase_correction = np.exp(1j*(phase_slope * (x - f_0) + phase_offset))
 
         if Q_e_mag == 0:
             Q_e_mag = 1e-12
@@ -127,22 +169,33 @@ class HangerResponseBruno(Fit):
     def guess(coordinates, data) -> Dict[str, Any]:
         """NOTE: to avoid errors, ensure that input arrays have length greater than 250."""
 
-        amp = np.abs(np.concatenate((data[:data.size // 10], data[-data.size // 10:]))).mean()
-        dip_loc = np.argmax(np.abs(np.abs(data) - amp))
+        # Background magnitude as a line through both edges, so a tilted background doesn't hide the dip.
+        n_edge = max(data.size // 10, 3)
+        edges = np.r_[0:n_edge, data.size - n_edge:data.size]
+        x_c = np.mean(coordinates)
+        [raw_slope, amp_c] = np.polyfit(coordinates[edges] - x_c, np.abs(data[edges]), 1)
+        background = amp_c + raw_slope * (coordinates - x_c)
+        dip_loc = np.argmax(np.abs(np.abs(data) - background))
         guess_f_0 = coordinates[dip_loc]
-        [guess_transmission_slope, _] = np.polyfit(coordinates[:data.size // 10], np.abs(data[:data.size // 10]), 1)
+        amp = background[dip_loc]
+        if not amp > 0:
+            amp = np.abs(data[edges]).mean()
+            background = np.full(data.size, amp)
+            raw_slope = 0.0
+        # transmission_slope is unitless (the model uses A * (1 + transmission_slope * (x - f_0) / f_0)),
+        # so convert the raw |S|-per-unit slope.
+        guess_transmission_slope = raw_slope * guess_f_0 / amp
         amp_correction = amp * (1+guess_transmission_slope*(coordinates-guess_f_0)/guess_f_0)
+        slope, phase_offset = _edge_phase(coordinates, data, x_ref=guess_f_0)
 
         data = moving_average(data)
         depth = amp - np.abs(data[dip_loc])
-        width_loc = np.argmin(np.abs(amp - np.abs(data) - depth / 2))
+        width_loc = np.argmin(np.abs(background - np.abs(data) - depth / 2))
         kappa = 2 * np.abs(coordinates[dip_loc] - coordinates[width_loc])
         guess_Q_l = guess_f_0 / kappa
         # print(guess_Q_tot)
 
-        [slope, _] = np.polyfit(coordinates[:data.size // 10], np.angle(data[:data.size // 10], deg=False), 1)
-        phase_offset = np.angle(data[0], deg=False) - slope * (coordinates[0]-0)
-        phase_correction = np.exp(1j*(slope * coordinates + phase_offset))
+        phase_correction = np.exp(1j*(slope * (coordinates - guess_f_0) + phase_offset))
         correction = amp_correction * phase_correction
         # print(data[dip_loc]/correction)
 
@@ -232,6 +285,7 @@ class TransmissionResponse(Fit):
             a dictionary whose values are the guess on A, f_0, Q_i, Q_e, phase_offset, and phase slope and keys
             contain their names
         """
+        raw_data = np.asarray(data, dtype=complex)
         data = moving_average(data)
 
         # Average the first and last 10% of the data to get the base amplitude
@@ -250,9 +304,11 @@ class TransmissionResponse(Fit):
         # Use Q_t estimate and the max value to get an estimate for Q_e'
         guess_Q_e = 2 * guess_Q_t/np.abs(depth)
 
-        # Guess the phase offset and slope
-        [guess_slope, _] = np.polyfit(coordinates[:data.size // 10], np.angle(data[:data.size // 10], deg=False), 1)
-        guess_phase = np.angle(data[0]) + guess_slope * (coordinates[dip_loc] - coordinates[0])
+        # Guess the phase slope from the edges. The phase offset can't come from the edges: below and
+        # above resonance the transmission phase differs by pi, so averaging them cancels out. The ideal
+        # S21 at f_0 is a negative real number, so the offset is the measured phase at the peak plus pi.
+        guess_slope, _ = _edge_phase(coordinates, raw_data)
+        guess_phase = float(np.angle(-raw_data[dip_loc]))
 
         return dict(
             f_0=guess_f_0,
