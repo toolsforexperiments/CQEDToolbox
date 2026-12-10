@@ -627,7 +627,7 @@ class ResonatorSpectroscopy(ProtocolOperation):
 
         sweep = FreqSweepProgram()
         logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
+        loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Measurement complete")
 
         return loc
@@ -658,7 +658,7 @@ class ResonatorSpectroscopy(ProtocolOperation):
         )
 
         sweep = sweep_parameter("frequencies", frequencies, record_as(generator.generate, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
+        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
 
         logger.info("Dummy measurement complete")
         return loc

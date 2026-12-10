@@ -227,7 +227,7 @@ class PiSpectroscopy(ProtocolOperation):
                     + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
 
         sweep = sweep_parameter("frequencies", frequencies, record_as(generate, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
+        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Dummy measurement complete")
         return loc
 
@@ -241,7 +241,7 @@ class PiSpectroscopy(ProtocolOperation):
         logger.info("Starting qick pi spectroscopy measurement")
         sweep = PiSpecProgram()
         logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
+        loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Measurement complete")
         return loc
 

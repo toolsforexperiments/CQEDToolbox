@@ -201,7 +201,7 @@ class FluxoniumPiSpectroscopy(ProtocolOperation):
             @ record_as(lambda: freq_grid, independent("qubit_drive_frequency"))
             @ record_as(_dummy_hanger_signal, dependent("signal"))
         )
-        loc, data = run_and_save_sweep(sweep, './data', 'my_data')
+        loc, data = run_and_save_sweep(sweep, './data', self.file_name())
         logger.info(f"Dummy measurement complete, data saved to {loc}")
         return loc
 

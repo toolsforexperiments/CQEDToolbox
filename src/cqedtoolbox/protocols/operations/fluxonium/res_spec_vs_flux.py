@@ -433,7 +433,7 @@ class ResonatorSpectroscopyVsFlux(ProtocolOperation):
             @ record_as(lambda: freq_grid, independent("frequency"))
             @ record_as(_dummy_double_hanger_signal, dependent("signal"))
         )
-        loc, data = run_and_save_sweep(sweep, './data', 'my_data')
+        loc, data = run_and_save_sweep(sweep, './data', self.file_name())
         logger.info(f"Dummy measurement complete, data saved to {loc}")
         return loc
 

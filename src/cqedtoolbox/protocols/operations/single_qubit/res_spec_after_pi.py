@@ -197,7 +197,7 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         )
         # signal_before = gen_before.generate(frequencies)
         sweep_before = sweep_parameter("frequencies", frequencies, record_as(gen_before.generate, "signal"))
-        loc_before, _ = run_and_save_sweep(sweep_before, "data", f"{self.name}_before")
+        loc_before, _ = run_and_save_sweep(sweep_before, "data", self.file_name("_before"))
 
         gen_after = SyntheticHangerResonatorData(
             f0=_RS._SIM_F0 + self._SIM_CHI, Qi=_RS._SIM_QI, Qc=_RS._SIM_QC,
@@ -205,7 +205,7 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         )
         # signal_after = gen_after.generate(frequencies)
         sweep_after = sweep_parameter("frequencies", frequencies, record_as(gen_after.generate, "signal"))
-        loc_after, _ = run_and_save_sweep(sweep_after, "data", f"{self.name}_after")
+        loc_after, _ = run_and_save_sweep(sweep_after, "data", self.file_name("_after"))
 
         self.data_loc_before = loc_before
         self.data_loc_after = loc_after
@@ -233,13 +233,13 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         # Measure before pi
         sweep_before = FreqSweepProgram()
         logger.debug("Sweep created for before pi, running measurement")
-        loc_before, da_before = run_and_save_sweep(sweep_before, "data", f"{self.name}_before")
+        loc_before, da_before = run_and_save_sweep(sweep_before, "data", self.file_name("_before"))
         logger.info("Before pi measurement complete at %s", loc_before)
 
         # Measure after pi
         sweep_after = ResProbeProgram()
         logger.debug("Sweep created for after pi, running measurement")
-        loc_after, da_after = run_and_save_sweep(sweep_after, "data", f"{self.name}_after")
+        loc_after, da_after = run_and_save_sweep(sweep_after, "data", self.file_name("_after"))
         logger.info("After pi measurement complete at %s", loc_after)
 
         self.data_loc_before = loc_before
