@@ -31,7 +31,9 @@ from cqedtoolbox.protocols.operations.single_qubit.res_spec import (
     f0_fit_problems,
     fit_reliability_problem,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec_vs_readout_amp
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
+    measure_pulse_resonator_spec_vs_readout_amp, build_pulse_resonator_spec_vs_readout_amp_sweep,
+)
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqGainSweepProgram
 
@@ -314,10 +316,27 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
         return None
 
+    def _build_sweep_qick(self):
+        """QICK frequency-vs-gain resonator program. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        return FreqGainSweepProgram()
+
+    def _build_sweep_opx(self):
+        """OPX resonator spectroscopy nested in a readout-amplitude sweep. Returns the sweep without running or saving it (see ``build_sweep``).
+
+        Raises if the readout window does not fit the allowed IF range (read-only check).
+
+        Note: when run, this sweep writes each amplitude into the readout amp parameter and leaves it at the
+        last value. ``measure()`` restores the original readout gain afterwards and runs with
+        ``single_transmon.options.repetition_delay`` set to 10 us (also restored); the returned sweep does
+        neither, so restore the gain and set the delay yourself.
+        """
+        opx_check_readout_window(self.params)
+        return build_pulse_resonator_spec_vs_readout_amp_sweep()
+
     def _measure_qick(self) -> Path:
         logger.info("Starting qick resonator spectroscopy vs gain measurement")
 
-        sweep = FreqGainSweepProgram()
+        sweep = self._build_sweep_qick()
         logger.debug("Sweep created, running measurement")
         loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Measurement complete")
@@ -364,7 +383,8 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
         self.independents["gains"] = gains
         self.dependents["signal"] = data["signal_Re"].values + 1j * data["signal_Im"].values
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self):
+        """Synthetic resonator-vs-gain sweep (frequency outer, gain recorded per point). Returns the sweep without running or saving it (see ``build_sweep``)."""
 
         freq_shift_per_gain_unit = -.5e6  # MHz per gain unit
 
@@ -389,8 +409,10 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
             return gains, ret_signal
 
-        sweep = sweep_parameter("frequencies", np.linspace(self.start_frequency(), self.end_frequency(), int(self.readout_steps())), generate_signals)
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        return sweep_parameter("frequencies", np.linspace(self.start_frequency(), self.end_frequency(), int(self.readout_steps())), generate_signals)
+
+    def _measure_dummy(self) -> Path:
+        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.file_name())
 
         logger.info("Dummy measurement complete")
         return loc

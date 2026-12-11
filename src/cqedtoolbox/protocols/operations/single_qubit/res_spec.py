@@ -24,7 +24,7 @@ from cqedtoolbox.protocols.parameters import (Repetition,
                                               ResonatorSpecSteps, ReadoutGain, ReadoutLength, StartReadoutFrequency,
                                               EndReadoutFrequency, ReadoutFrequency, nestedAttributeFromString,
                                               opx_check_readout_window)
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec, build_pulse_resonator_spec_sweep
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqSweepProgram
 
@@ -622,10 +622,39 @@ class ResonatorSpectroscopy(ProtocolOperation):
         self.fit_problem = None
         self.improvements = None
 
+    def _build_sweep_qick(self):
+        """QICK resonator frequency sweep program. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        return FreqSweepProgram()
+
+    def _build_sweep_opx(self):
+        """OPX pulsed resonator spectroscopy sweep. Returns the sweep without running or saving it (see ``build_sweep``).
+
+        Raises if the readout window does not fit the allowed IF range (read-only check).
+
+        Note: ``measure()`` runs this with ``single_transmon.options.repetition_delay`` set to
+        ``RESONATOR_SPEC_REPETITION_DELAY`` (10 us) and restores it afterwards. The returned sweep runs with
+        whatever repetition delay is set when it runs; set it yourself if you need the short delay.
+        """
+        opx_check_readout_window(self.params)
+        return build_pulse_resonator_spec_sweep()
+
+    def _build_sweep_dummy(self):
+        """Synthetic hanger resonator sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        frequencies = np.linspace(self.start_frequency(), self.end_frequency(), int(self.steps()))
+        generator = SyntheticHangerResonatorData(
+            f0 = self._SIM_F0,
+            Qi = self._SIM_QI,
+            Qc = self._SIM_QC,
+            A = self._SIM_A,
+            phi = self._SIM_PHI,
+            noise_amp = self._SIM_NOISE_AMP
+        )
+        return sweep_parameter("frequencies", frequencies, record_as(generator.generate, "signal"))
+
     def _measure_qick(self) -> Path:
         logger.info("Starting qick resonator spectroscopy measurement")
 
-        sweep = FreqSweepProgram()
+        sweep = self._build_sweep_qick()
         logger.debug("Sweep created, running measurement")
         loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Measurement complete")
@@ -647,18 +676,7 @@ class ResonatorSpectroscopy(ProtocolOperation):
     
     def _measure_dummy(self):
         logger.info("Starting dummy resonator spectroscopy measurement")
-        frequencies = np.linspace(self.start_frequency(), self.end_frequency(), int(self.steps()))
-        generator = SyntheticHangerResonatorData(
-            f0 = self._SIM_F0,
-            Qi = self._SIM_QI,
-            Qc = self._SIM_QC,
-            A = self._SIM_A,
-            phi = self._SIM_PHI,
-            noise_amp = self._SIM_NOISE_AMP
-        )
-
-        sweep = sweep_parameter("frequencies", frequencies, record_as(generator.generate, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.file_name())
 
         logger.info("Dummy measurement complete")
         return loc

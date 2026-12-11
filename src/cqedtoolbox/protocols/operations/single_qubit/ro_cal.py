@@ -19,7 +19,7 @@ from cqedtoolbox.protocols.parameters import (
     ReadoutGain,
     ReadoutLength
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_readout_calibration
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_readout_calibration, build_readout_calibration_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import SingleShotGroundProgram, SingleShotExcitedProgram
 from cqedtoolbox.protocols.parameters import nestedAttributeFromString
 
@@ -71,18 +71,46 @@ class ReadoutCalibration(ProtocolOperation):
     _SIM_GROUND_CENTER = (0.2, 0.0)
     _SIM_EXCITED_CENTER = (-0.2, 0.0)
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy readout calibration measurement")
+    def _build_sweep_dummy(self):
+        """Synthetic single-shot sweeps, returned as a tuple ``(ground, excited)``.
+
+        Returns the sweeps without running or saving them (see ``build_sweep``). ``measure()`` saves them as
+        two datasets, ``<name>_ground`` and ``<name>_excited``.
+        """
         shots = np.arange(self._SIM_N_SHOTS)
 
         ig = (self._SIM_GROUND_CENTER[0] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)
               + 1j * (self._SIM_GROUND_CENTER[1] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)))
         sweep_ground = sweep_parameter("shots", shots, record_as(lambda s: ig, "g"))
-        loc_ground, _ = run_and_save_sweep(sweep_ground, "data", self.file_name("_ground"))
 
         ie = (self._SIM_EXCITED_CENTER[0] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)
               + 1j * (self._SIM_EXCITED_CENTER[1] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)))
         sweep_excited = sweep_parameter("shots", shots, record_as(lambda s: ie, "e"))
+
+        return sweep_ground, sweep_excited
+
+    def _build_sweep_qick(self):
+        """QICK single-shot programs, returned as a tuple ``(ground, excited)``.
+
+        Returns the sweeps without running or saving them (see ``build_sweep``). ``measure()`` saves them as
+        two datasets, ``<name>_ground`` and ``<name>_excited``.
+
+        Note: ``measure()`` sets repetitions to 1 for these single-shot programs and restores the previous
+        value afterwards. The returned sweeps do not; set repetitions to 1 yourself before running them.
+        """
+        return SingleShotGroundProgram(), SingleShotExcitedProgram()
+
+    def _build_sweep_opx(self):
+        """OPX readout calibration sweep (ground and excited shots in one dataset), using the current repetitions.
+
+        Returns the sweep without running or saving it (see ``build_sweep``).
+        """
+        return build_readout_calibration_sweep(n_reps=int(self.repetitions()))
+
+    def _measure_dummy(self) -> Path:
+        logger.info("Starting dummy readout calibration measurement")
+        sweep_ground, sweep_excited = self._build_sweep_dummy()
+        loc_ground, _ = run_and_save_sweep(sweep_ground, "data", self.file_name("_ground"))
         loc_excited, _ = run_and_save_sweep(sweep_excited, "data", self.file_name("_excited"))
 
         self.data_loc_ground = loc_ground
@@ -117,14 +145,14 @@ class ReadoutCalibration(ProtocolOperation):
         self.repetitions(1)
 
         try:
+            sweep_ground, sweep_excited = self._build_sweep_qick()
+
             # Measure ground state
-            sweep_ground = SingleShotGroundProgram()
             logger.debug("Ground state sweep created, running measurement")
             loc_ground, da_ground = run_and_save_sweep(sweep_ground, "data", self.file_name("_ground"))
             logger.info("Ground state measurement complete at %s", loc_ground)
 
             # Measure excited state
-            sweep_excited = SingleShotExcitedProgram()
             logger.debug("Excited state sweep created, running measurement")
             loc_excited, da_excited = run_and_save_sweep(sweep_excited, "data", self.file_name("_excited"))
             logger.info("Excited state measurement complete at %s", loc_excited)

@@ -28,7 +28,9 @@ from cqedtoolbox.protocols.parameters import (
     nestedAttributeFromString,
     opx_check_readout_window,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec_after_pi_pulse
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
+    measure_pulse_resonator_spec_after_pi_pulse, build_pulse_resonator_spec_after_pi_pulse_sweep,
+)
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqSweepProgram, ResProbeProgram
 
 from cqedtoolbox.protocols.operations.single_qubit.res_spec import (
@@ -186,8 +188,12 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
 
     _SIM_CHI = 2.0  # MHz dispersive shift between ground and excited state
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy resonator spectroscopy before/after pi measurement")
+    def _build_sweep_dummy(self):
+        """Synthetic resonator sweeps, returned as a tuple ``(before, after)`` the pi pulse.
+
+        Returns the sweeps without running or saving them (see ``build_sweep``). ``measure()`` saves them as
+        two datasets, ``<name>_before`` and ``<name>_after``.
+        """
         from cqedtoolbox.protocols.operations.single_qubit.res_spec import ResonatorSpectroscopy as _RS
         frequencies = np.linspace(self.start_freq(), self.end_freq(), int(self.steps()))
 
@@ -197,7 +203,6 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         )
         # signal_before = gen_before.generate(frequencies)
         sweep_before = sweep_parameter("frequencies", frequencies, record_as(gen_before.generate, "signal"))
-        loc_before, _ = run_and_save_sweep(sweep_before, "data", self.file_name("_before"))
 
         gen_after = SyntheticHangerResonatorData(
             f0=_RS._SIM_F0 + self._SIM_CHI, Qi=_RS._SIM_QI, Qc=_RS._SIM_QC,
@@ -205,6 +210,30 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         )
         # signal_after = gen_after.generate(frequencies)
         sweep_after = sweep_parameter("frequencies", frequencies, record_as(gen_after.generate, "signal"))
+
+        return sweep_before, sweep_after
+
+    def _build_sweep_qick(self):
+        """QICK resonator programs, returned as a tuple ``(before, after)`` the pi pulse.
+
+        Returns the sweeps without running or saving them (see ``build_sweep``). ``measure()`` saves them as
+        two datasets, ``<name>_before`` and ``<name>_after``.
+        """
+        return FreqSweepProgram(), ResProbeProgram()
+
+    def _build_sweep_opx(self):
+        """OPX resonator spectroscopy before and after a pi pulse, in one dataset.
+
+        Returns the sweep without running or saving it (see ``build_sweep``). Raises if the readout window
+        does not fit the allowed IF range (read-only check).
+        """
+        opx_check_readout_window(self.params)
+        return build_pulse_resonator_spec_after_pi_pulse_sweep()
+
+    def _measure_dummy(self) -> Path:
+        logger.info("Starting dummy resonator spectroscopy before/after pi measurement")
+        sweep_before, sweep_after = self._build_sweep_dummy()
+        loc_before, _ = run_and_save_sweep(sweep_before, "data", self.file_name("_before"))
         loc_after, _ = run_and_save_sweep(sweep_after, "data", self.file_name("_after"))
 
         self.data_loc_before = loc_before
@@ -230,14 +259,14 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
     def _measure_qick(self) -> Path:
         logger.info("Starting qick resonator spectroscopy before/after pi measurement")
 
+        sweep_before, sweep_after = self._build_sweep_qick()
+
         # Measure before pi
-        sweep_before = FreqSweepProgram()
         logger.debug("Sweep created for before pi, running measurement")
         loc_before, da_before = run_and_save_sweep(sweep_before, "data", self.file_name("_before"))
         logger.info("Before pi measurement complete at %s", loc_before)
 
         # Measure after pi
-        sweep_after = ResProbeProgram()
         logger.debug("Sweep created for after pi, running measurement")
         loc_after, da_after = run_and_save_sweep(sweep_after, "data", self.file_name("_after"))
         logger.info("After pi measurement complete at %s", loc_after)

@@ -25,7 +25,7 @@ from cqedtoolbox.protocols.parameters import (
     NumGainSteps,
     Delay,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_power_rabi
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_power_rabi, build_power_rabi_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import AmplitudeRabiProgram
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -422,10 +422,27 @@ class PowerRabi(ProtocolOperation):
             return self.qubit_gain() * pi_point
         return pi_point
 
+    def _build_sweep_qick(self):
+        """QICK amplitude Rabi program. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        return AmplitudeRabiProgram()
+
+    def _build_sweep_opx(self):
+        """OPX power Rabi sweep (amplitude relative to the current pi pulse). Returns the sweep without running or saving it (see ``build_sweep``)."""
+        return build_power_rabi_sweep()
+
+    def _build_sweep_dummy(self):
+        """Synthetic power Rabi sweep over the configured gain range. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        gains = np.linspace(self.start_gain(), self.end_gain(), int(self.steps_gain()))
+        generator = SyntheticPowerRabiData(
+            pi_amp = self._SIM_PI_AMP,
+            noise_amp = self._SIM_NOISE_AMP
+        )
+        return sweep_parameter("gains", gains, record_as(generator.generate, "signal"))
+
     def _measure_qick(self) -> Path:
         logger.info("Starting qick power rabi measurement")
 
-        sweep = AmplitudeRabiProgram()
+        sweep = self._build_sweep_qick()
         logger.debug("Sweep created, running measurement")
         loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Measurement complete")
@@ -440,14 +457,7 @@ class PowerRabi(ProtocolOperation):
 
     def _measure_dummy(self):
         logger.info("Starting dummy power rabi measurement")
-        gains = np.linspace(self.start_gain(), self.end_gain(), int(self.steps_gain()))
-        generator = SyntheticPowerRabiData(
-            pi_amp = self._SIM_PI_AMP,
-            noise_amp = self._SIM_NOISE_AMP
-        )
-
-        sweep = sweep_parameter("gains", gains, record_as(generator.generate, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.file_name())
 
         logger.info("Dummy measurement complete")
         return loc

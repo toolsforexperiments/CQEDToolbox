@@ -29,7 +29,7 @@ from cqedtoolbox.protocols.parameters import (
     PiLength,
     opx_check_qubit_window,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pi_spec
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pi_spec, build_pi_spec_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PiSpecProgram, PI_SPEC_PULSE_FACTOR
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -217,8 +217,8 @@ class PiSpectroscopy(ProtocolOperation):
         self.residuals = None
         self.snr = None
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy pi spectroscopy measurement")
+    def _build_sweep_dummy(self):
+        """Synthetic Gaussian pi-spectroscopy sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
         frequencies = np.linspace(self.start_freq(), self.end_freq(), int(self.steps()))
         center = (self.start_freq() + self.end_freq()) / 2 + self._SIM_CENTER
 
@@ -226,8 +226,23 @@ class PiSpectroscopy(ProtocolOperation):
             return (self._SIM_AMP * np.exp(-0.5 * ((frequencies - center) / self._SIM_SIGMA) ** 2)
                     + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
 
-        sweep = sweep_parameter("frequencies", frequencies, record_as(generate, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        return sweep_parameter("frequencies", frequencies, record_as(generate, "signal"))
+
+    def _build_sweep_qick(self):
+        """QICK pi spectroscopy program. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        return PiSpecProgram()
+
+    def _build_sweep_opx(self):
+        """OPX pi spectroscopy sweep. Returns the sweep without running or saving it (see ``build_sweep``).
+
+        Raises if the qubit frequency window does not fit the allowed IF range (read-only check).
+        """
+        opx_check_qubit_window(self.params, "scripts.qubit_tuneup.qubit_spec_range")
+        return build_pi_spec_sweep()
+
+    def _measure_dummy(self) -> Path:
+        logger.info("Starting dummy pi spectroscopy measurement")
+        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.file_name())
         logger.info("Dummy measurement complete")
         return loc
 
@@ -239,7 +254,7 @@ class PiSpectroscopy(ProtocolOperation):
 
     def _measure_qick(self) -> Path:
         logger.info("Starting qick pi spectroscopy measurement")
-        sweep = PiSpecProgram()
+        sweep = self._build_sweep_qick()
         logger.debug("Sweep created, running measurement")
         loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Measurement complete")

@@ -26,7 +26,7 @@ from cqedtoolbox.protocols.parameters import (
     SaturationSpecDriveGain,
     opx_check_qubit_window,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_qubit_ssb_spec_saturation
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_qubit_ssb_spec_saturation, build_qubit_ssb_spec_saturation_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PulseProbeSpectroscopy
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -640,10 +640,22 @@ class SaturationSpectroscopy(ProtocolOperation):
         self.snr = None
         self.residuals = None
 
+    def _build_sweep_qick(self):
+        """QICK pulse-probe spectroscopy program. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        return PulseProbeSpectroscopy()
+
+    def _build_sweep_opx(self):
+        """OPX saturation spectroscopy sweep. Returns the sweep without running or saving it (see ``build_sweep``).
+
+        Raises if the qubit frequency window does not fit the allowed IF range (read-only check).
+        """
+        opx_check_qubit_window(self.params, "scripts.qubit_tuneup.saturation_spec_range")
+        return build_qubit_ssb_spec_saturation_sweep()
+
     def _measure_qick(self) -> Path:
         logger.info("Starting qick saturation spectroscopy measurement")
 
-        sweep = PulseProbeSpectroscopy()
+        sweep = self._build_sweep_qick()
         logger.debug("Sweep created, running measurement")
         loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         logger.info("Measurement complete")
@@ -675,10 +687,8 @@ class SaturationSpectroscopy(ProtocolOperation):
         self.independents["frequencies"] = data["ssb_frequency"].values + lo
         self.dependents["signal"] = data["signal"].values
 
-    def _measure_dummy(self) -> Path:
-        """Create synthetic saturation spectroscopy data using a sweep"""
-        logger.info("Starting dummy saturation spectroscopy measurement")
-
+    def _build_sweep_dummy(self):
+        """Synthetic saturation spectroscopy sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
         start_f = self.start_freq()
         end_f = self.end_freq()
         num_steps = int(self.steps())
@@ -695,9 +705,12 @@ class SaturationSpectroscopy(ProtocolOperation):
             noise_amp=self._DUMMY_NOISE_AMP
         )
 
-        sweep = sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))
+        return sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))
 
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+    def _measure_dummy(self) -> Path:
+        """Create synthetic saturation spectroscopy data using a sweep"""
+        logger.info("Starting dummy saturation spectroscopy measurement")
+        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.file_name())
         logger.info("Dummy saturation spectroscopy measurement complete.")
 
         return loc

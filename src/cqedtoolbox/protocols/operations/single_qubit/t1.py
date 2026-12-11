@@ -28,7 +28,7 @@ from cqedtoolbox.protocols.parameters import (
     Delay,
     NEchos,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_t1
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_t1, build_t1_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import T1Program
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -205,6 +205,14 @@ class IncreaseAveragingCorrection(Correction):
 # ---------------------------------------------------------------------------
 
 class T1Operation(ProtocolOperation):
+    """T1 (energy relaxation) measurement.
+
+    WARNING — ``build_sweep()`` on QICK does NOT set ``n_echoes``.
+    The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
+    ``n_echoes = 0`` (T1: no echo pulses) for its run and restores the previous value afterwards; the sweep
+    returned by ``build_sweep()`` does not. You MUST set ``n_echoes`` to 0 yourself before running it,
+    otherwise the measurement silently runs the wrong pulse sequence.
+    """
 
     _SIM_T1 = 20.0
     _SIM_AMP = 0.35 + 0.35j
@@ -262,13 +270,31 @@ class T1Operation(ProtocolOperation):
         self.residuals = None
         self.snr = None
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy T1 measurement")
+    def _build_sweep_dummy(self):
+        """Synthetic T1 sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
         delays = np.linspace(0, 5 * self._SIM_T1, int(self.steps()))
         signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T1)
                   + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
-        sweep = sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        return sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
+
+    def _build_sweep_qick(self):
+        """QICK T1Program. Returns the sweep without running or saving it (see ``build_sweep``).
+
+        WARNING — ``build_sweep()`` on QICK does NOT set ``n_echoes``.
+        The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
+        ``n_echoes = 0`` (T1: no echo pulses) for its run and restores the previous value afterwards; the sweep
+        returned by ``build_sweep()`` does not. You MUST set ``n_echoes`` to 0 yourself before running it,
+        otherwise the measurement silently runs the wrong pulse sequence.
+        """
+        return T1Program()
+
+    def _build_sweep_opx(self):
+        """OPX T1 sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        return build_t1_sweep()
+
+    def _measure_dummy(self) -> Path:
+        logger.info("Starting dummy T1 measurement")
+        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.file_name())
         logger.info("Dummy measurement complete")
         return loc
 
@@ -285,7 +311,7 @@ class T1Operation(ProtocolOperation):
         previous_n_echoes = n_echoes()
         n_echoes(0)
         try:
-            sweep = T1Program()
+            sweep = self._build_sweep_qick()
             logger.debug("Sweep created, running measurement")
             loc, da = run_and_save_sweep(sweep, "data", self.file_name())
         finally:

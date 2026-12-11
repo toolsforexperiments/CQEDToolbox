@@ -215,15 +215,14 @@ class FluxoniumPowerRabi(ProtocolOperation):
         self.fit_results = []
 
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self):
         """
-        Generate fake double-hanger res_spec-vs-flux data.
+        Build (without running or saving) the sweep that generates fake double-hanger res_spec-vs-flux data.
         Uses theoretical fr_g(flux) and fr_e(flux) to build a synthetic
         3D S21[reps, flux, freq] map, with additive complex Gaussian noise.
         The interface matches _measure_quick: same inputs, same ddh5 layout, and measure the faked qubit with given scanned ranges.
         """
 
-        logger.info("Starting dummy resonator spectroscopy vs flux (simulated fake data)")
         n_rep = self.repetitions()
         n_flux = self.flux_steps()
         n_Volts = self.rabi_steps()
@@ -264,13 +263,16 @@ class FluxoniumPowerRabi(ProtocolOperation):
             return signals
         
         flux_grid = np.broadcast_to(flux_vals[:, None], (n_flux, n_Volts))
-        sweep = (
+        return (
             sweep_parameter("rep", range(n_rep))
             @ record_as(lambda:flux_grid, independent("current"))
             @ record_as(lambda: V_grid, independent("rabi_power"))
             @ record_as(_dummy_hanger_signal, dependent("signal"))
         )
-        loc, data = run_and_save_sweep(sweep, './data', self.file_name())
+
+    def _measure_dummy(self) -> Path:
+        logger.info("Starting dummy resonator spectroscopy vs flux (simulated fake data)")
+        loc, data = run_and_save_sweep(self._build_sweep_dummy(), './data', self.file_name())
         logger.info(f"Dummy measurement complete, data saved to {loc}")
         return loc
 
