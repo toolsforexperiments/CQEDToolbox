@@ -1,6 +1,5 @@
 import logging
 import numpy as np
-from pathlib import Path
 import matplotlib.pyplot as plt
 from cqedtoolbox.fitfuncs.resonators import HangerResponseBruno
 from scipy.optimize import curve_fit
@@ -12,7 +11,6 @@ plt.switch_backend("agg")
 from labcore.analysis import DatasetAnalysis
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.sweep import sweep_parameter
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.record import record_as, independent, dependent
 
 from labcore.protocols.base import ProtocolOperation, OperationStatus
@@ -269,13 +267,6 @@ class FluxoniumPowerRabi(ProtocolOperation):
             @ record_as(lambda: V_grid, independent("rabi_power"))
             @ record_as(_dummy_hanger_signal, dependent("signal"))
         )
-
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy resonator spectroscopy vs flux (simulated fake data)")
-        loc, data = run_and_save_sweep(self._build_sweep_dummy(), './data', self.name)
-        logger.info(f"Dummy measurement complete, data saved to {loc}")
-        return loc
-
 
     def _load_data_dummy(self):
         path = self.data_loc / "data.ddh5"

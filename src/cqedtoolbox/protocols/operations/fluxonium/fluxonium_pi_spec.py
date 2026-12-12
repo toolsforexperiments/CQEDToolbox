@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -11,7 +10,6 @@ plt.switch_backend("agg")
 from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fitfuncs.generic import Gaussian
 from labcore.measurement.sweep import sweep_parameter
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.record import record_as, independent, dependent
 
@@ -200,13 +198,6 @@ class FluxoniumPiSpectroscopy(ProtocolOperation):
             @ record_as(lambda: freq_grid, independent("qubit_drive_frequency"))
             @ record_as(_dummy_hanger_signal, dependent("signal"))
         )
-
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy fluxonium pi spectroscopy vs flux (simulated data)")
-        loc, data = run_and_save_sweep(self._build_sweep_dummy(), './data', self.name)
-        logger.info(f"Dummy measurement complete, data saved to {loc}")
-        return loc
-
 
     def _load_data_dummy(self):
         path = self.data_loc / "data.ddh5"

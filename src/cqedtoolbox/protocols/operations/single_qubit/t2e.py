@@ -9,7 +9,6 @@ plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fitfuncs.generic import ExponentiallyDecayingSine
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import sweep_parameter
 from labcore.measurement.record import record_as
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
@@ -28,7 +27,7 @@ from cqedtoolbox.protocols.parameters import (
     T2E,
     NEchos,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_t2, build_t2_sweep
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_t2
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import T2nProgram
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -139,10 +138,10 @@ class IncreaseAveragingCorrection(Correction):
 class T2EOperation(ProtocolOperation):
     """T2 echo (Hahn echo) measurement.
 
-    WARNING — ``build_sweep()`` on QICK does NOT set ``n_echoes``.
+    WARNING — ``sweep`` on QICK does NOT set ``n_echoes``.
     The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
     ``n_echoes = 1`` (a single Hahn echo pulse) for its run and restores the previous value afterwards; the sweep
-    returned by ``build_sweep()`` does not. You MUST set ``n_echoes`` to 1 yourself before running it,
+    returned by ``sweep`` does not. You MUST set ``n_echoes`` to 1 yourself before running it,
     otherwise the measurement silently runs the wrong pulse sequence.
     """
 
@@ -203,59 +202,47 @@ class T2EOperation(ProtocolOperation):
         self.fit_inverted = False
 
     def _build_sweep_dummy(self):
-        """Synthetic T2 Echo sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        """Synthetic T2 Echo sweep. Returns the sweep without running or saving it (see ``sweep``)."""
         delays = np.linspace(0, 5 * self._SIM_T2E, int(self.steps()))
         signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T2E) * np.exp(2j * np.pi * self._SIM_DETUNING * delays)
                   + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
         return sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
 
     def _build_sweep_qick(self):
-        """QICK T2nProgram. Returns the sweep without running or saving it (see ``build_sweep``).
+        """QICK T2nProgram. Returns the sweep without running or saving it (see ``sweep``).
 
-        WARNING — ``build_sweep()`` on QICK does NOT set ``n_echoes``.
+        WARNING — ``sweep`` on QICK does NOT set ``n_echoes``.
         The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
         ``n_echoes = 1`` (a single Hahn echo pulse) for its run and restores the previous value afterwards; the sweep
-        returned by ``build_sweep()`` does not. You MUST set ``n_echoes`` to 1 yourself before running it,
+        returned by ``sweep`` does not. You MUST set ``n_echoes`` to 1 yourself before running it,
         otherwise the measurement silently runs the wrong pulse sequence.
         """
         return T2nProgram()
 
     def _build_sweep_opx(self):
-        """OPX T2 Echo sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
-        return build_t2_sweep(n_echos=1)
+        """OPX T2 Echo sweep. Returns the sweep without running or saving it (see ``sweep``)."""
+        return measure_t2(n_echos=1, return_sweep=True)
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy T2 Echo measurement")
-        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.name)
-        logger.info("Dummy measurement complete")
-        return loc
+    def measure(self) -> Path:
+        """On QICK, run with ``n_echoes = 1`` (T2 Echo: a single Hahn echo pulse) and restore the previous value afterwards.
+
+        The QICK program reads ``n_echoes`` when the sweep runs; ``self.sweep`` alone does not set it.
+        """
+        if self.platform_type != PlatformTypes.QICK:
+            return super().measure()
+        n_echoes = NEchos(self.params)
+        previous_n_echoes = n_echoes()
+        n_echoes(1)
+        try:
+            return super().measure()
+        finally:
+            n_echoes(previous_n_echoes)
 
     def _load_data_dummy(self):
         data = load_as_xr(self.data_loc)
         rotated = rotate_complex_qubit_data(data)[0]
         self.independents["delays"] = rotated["delays"].values
         self.dependents["signal"] = rotated["signal"].values
-
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick T2 Echo measurement")
-        # T2 Echo: single echo (Hahn) pulse; restore the previous value afterwards
-        n_echoes = NEchos(self.params)
-        previous_n_echoes = n_echoes()
-        n_echoes(1)
-        try:
-            sweep = self._build_sweep_qick()
-            logger.debug("Sweep created, running measurement")
-            loc, da = run_and_save_sweep(sweep, "data", self.name)
-        finally:
-            n_echoes(previous_n_echoes)
-        logger.info("Measurement complete")
-        return loc
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx T2 Echo measurement")
-        loc = measure_t2(n_echos=1)
-        logger.info("Measurement complete")
-        return loc
 
     def _load_data_qick(self):
         data = load_as_xr(self.data_loc)

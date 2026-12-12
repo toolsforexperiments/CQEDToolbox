@@ -13,18 +13,17 @@ from scipy.interpolate import CubicSpline
 from scipy.optimize import curve_fit
 
 from labcore.analysis import DatasetAnalysis, FitResult
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 from labcore.measurement import sweep_parameter, record_as
 
 from labcore.protocols.base import (ProtocolOperation, OperationStatus, serialize_fit_params,
-                                    CorrectionParameter, CheckResult, Correction, EvaluateResult)
+                                    CorrectionParameter, CheckResult, Correction, EvaluateResult, PlatformTypes)
 from cqedtoolbox.protocols.operations import ResonatorGeometry
 from cqedtoolbox.protocols.parameters import (Repetition,
                                               ResonatorSpecSteps, ReadoutGain, ReadoutLength, StartReadoutFrequency,
                                               EndReadoutFrequency, ReadoutFrequency, nestedAttributeFromString,
                                               opx_check_readout_window)
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec, build_pulse_resonator_spec_sweep
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqSweepProgram
 
@@ -623,23 +622,39 @@ class ResonatorSpectroscopy(ProtocolOperation):
         self.improvements = None
 
     def _build_sweep_qick(self):
-        """QICK resonator frequency sweep program. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        """QICK resonator frequency sweep program. Returns the sweep without running or saving it (see ``sweep``)."""
         return FreqSweepProgram()
 
     def _build_sweep_opx(self):
-        """OPX pulsed resonator spectroscopy sweep. Returns the sweep without running or saving it (see ``build_sweep``).
+        """OPX pulsed resonator spectroscopy sweep. Returns the sweep without running or saving it (see ``sweep``).
 
         Raises if the readout window does not fit the allowed IF range (read-only check).
 
         Note: ``measure()`` runs this with ``single_transmon.options.repetition_delay`` set to
-        ``RESONATOR_SPEC_REPETITION_DELAY`` (10 us) and restores it afterwards. The returned sweep runs with
+        ``_OPX_REPETITION_DELAY`` (10 us) and restores it afterwards. The returned sweep runs with
         whatever repetition delay is set when it runs; set it yourself if you need the short delay.
         """
         opx_check_readout_window(self.params)
-        return build_pulse_resonator_spec_sweep()
+        return measure_pulse_resonator_spec(return_sweep=True)
+
+    # Shot delay for resonator spectroscopy on OPX (ns): the qubit isn't driven, so no need to wait for it
+    # to relax. Same value measure_pulse_resonator_spec uses.
+    _OPX_REPETITION_DELAY = 10_000
+
+    def measure(self) -> Path:
+        """On OPX, run with a short shot delay (``_OPX_REPETITION_DELAY`` ns) and put the previous delay back
+        afterwards, so the following operations let the qubit relax between shots (e.g. 10*T1)."""
+        if self.platform_type != PlatformTypes.OPX:
+            return super().measure()
+        original_delay = single_transmon.options.repetition_delay
+        single_transmon.options.repetition_delay = self._OPX_REPETITION_DELAY
+        try:
+            return super().measure()
+        finally:
+            single_transmon.options.repetition_delay = original_delay
 
     def _build_sweep_dummy(self):
-        """Synthetic hanger resonator sweep. Returns the sweep without running or saving it (see ``build_sweep``)."""
+        """Synthetic hanger resonator sweep. Returns the sweep without running or saving it (see ``sweep``)."""
         frequencies = np.linspace(self.start_frequency(), self.end_frequency(), int(self.steps()))
         generator = SyntheticHangerResonatorData(
             f0 = self._SIM_F0,
@@ -650,36 +665,6 @@ class ResonatorSpectroscopy(ProtocolOperation):
             noise_amp = self._SIM_NOISE_AMP
         )
         return sweep_parameter("frequencies", frequencies, record_as(generator.generate, "signal"))
-
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick resonator spectroscopy measurement")
-
-        sweep = self._build_sweep_qick()
-        logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Measurement complete")
-
-        return loc
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx resonator spectroscopy measurement")
-        opx_check_readout_window(self.params)
-        # measure_pulse_resonator_spec sets a short shot delay on the global single_transmon options and leaves it.
-        # Put back the delay setup chose (e.g. 10*T1) so the following ops let the qubit relax between shots.
-        original_delay = single_transmon.options.repetition_delay
-        try:
-            loc = measure_pulse_resonator_spec()
-        finally:
-            single_transmon.options.repetition_delay = original_delay
-        logger.info("Measurement complete")
-        return loc
-    
-    def _measure_dummy(self):
-        logger.info("Starting dummy resonator spectroscopy measurement")
-        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.name)
-
-        logger.info("Dummy measurement complete")
-        return loc
 
     def _load_data_qick(self):
         path = self.data_loc/"data.ddh5"

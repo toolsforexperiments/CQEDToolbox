@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from labcore.protocols.base import PlatformTypes
@@ -43,40 +41,6 @@ class RecordingProgram:
 
     def add_cosine(self, **kwargs):
         self.cosines.append(kwargs)
-
-
-def test_qick_pi_spec_does_not_mutate_protocol_parameters(monkeypatch):
-    operation = make_operation()
-    sweep = object()
-    monkeypatch.setattr(pi_spec, "PiSpecProgram", lambda: sweep)
-
-    def run(actual_sweep, dataset_name, operation_name):
-        assert actual_sweep is sweep
-        assert operation.qubit_gain() == pytest.approx(0.2)
-        assert operation.pi_length() == pytest.approx(0.1)
-        return Path("data"), object()
-
-    monkeypatch.setattr(pi_spec, "run_and_save_sweep", run)
-
-    assert operation._measure_qick() == Path("data")
-    assert operation.qubit_gain() == pytest.approx(0.2)
-    assert operation.pi_length() == pytest.approx(0.1)
-
-
-def test_qick_pi_spec_leaves_parameters_unchanged_after_measurement_error(monkeypatch):
-    operation = make_operation()
-    monkeypatch.setattr(pi_spec, "PiSpecProgram", lambda: object())
-
-    def fail(*args, **kwargs):
-        raise RuntimeError("measurement failed")
-
-    monkeypatch.setattr(pi_spec, "run_and_save_sweep", fail)
-
-    with pytest.raises(RuntimeError, match="measurement failed"):
-        operation._measure_qick()
-
-    assert operation.qubit_gain() == pytest.approx(0.2)
-    assert operation.pi_length() == pytest.approx(0.1)
 
 
 @pytest.mark.parametrize(

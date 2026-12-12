@@ -8,13 +8,13 @@ import matplotlib.pyplot as plt
 plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import sweep_parameter
 from labcore.measurement.record import record_as
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 
+from labcore.protocols import base as labcore_base
 from labcore.protocols.base import (ProtocolOperation, OperationStatus, serialize_fit_params,
-                                    CorrectionParameter, CheckResult, EvaluateResult)
+                                    CorrectionParameter, CheckResult, EvaluateResult, PlatformTypes)
 from cqedtoolbox.protocols.operations import ResonatorGeometry
 from cqedtoolbox.protocols.parameters import (
     Repetition,
@@ -29,7 +29,7 @@ from cqedtoolbox.protocols.parameters import (
     opx_check_readout_window,
 )
 from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
-    measure_pulse_resonator_spec_after_pi_pulse, build_pulse_resonator_spec_after_pi_pulse_sweep,
+    measure_pulse_resonator_spec_after_pi_pulse
 )
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqSweepProgram, ResProbeProgram
 
@@ -191,7 +191,7 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
     def _build_sweep_dummy(self):
         """Synthetic resonator sweeps, returned as a tuple ``(before, after)`` the pi pulse.
 
-        Returns the sweeps without running or saving them (see ``build_sweep``). ``measure()`` saves them as
+        Returns the sweeps without running or saving them (see ``sweep``). ``measure()`` saves them as
         two datasets, ``<name>_before`` and ``<name>_after``.
         """
         from cqedtoolbox.protocols.operations.single_qubit.res_spec import ResonatorSpectroscopy as _RS
@@ -216,7 +216,7 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
     def _build_sweep_qick(self):
         """QICK resonator programs, returned as a tuple ``(before, after)`` the pi pulse.
 
-        Returns the sweeps without running or saving them (see ``build_sweep``). ``measure()`` saves them as
+        Returns the sweeps without running or saving them (see ``sweep``). ``measure()`` saves them as
         two datasets, ``<name>_before`` and ``<name>_after``.
         """
         return FreqSweepProgram(), ResProbeProgram()
@@ -224,22 +224,32 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
     def _build_sweep_opx(self):
         """OPX resonator spectroscopy before and after a pi pulse, in one dataset.
 
-        Returns the sweep without running or saving it (see ``build_sweep``). Raises if the readout window
+        Returns the sweep without running or saving it (see ``sweep``). Raises if the readout window
         does not fit the allowed IF range (read-only check).
         """
         opx_check_readout_window(self.params)
-        return build_pulse_resonator_spec_after_pi_pulse_sweep()
+        return measure_pulse_resonator_spec_after_pi_pulse(return_sweep=True)
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy resonator spectroscopy before/after pi measurement")
-        sweep_before, sweep_after = self._build_sweep_dummy()
-        loc_before, _ = run_and_save_sweep(sweep_before, "data", f"{self.name}_before")
-        loc_after, _ = run_and_save_sweep(sweep_after, "data", f"{self.name}_after")
+    def measure(self) -> Path:
+        """Measure the resonator before and after a pi pulse.
 
-        self.data_loc_before = loc_before
-        self.data_loc_after = loc_after
-        logger.info("Dummy measurement complete")
-        return loc_before
+        On OPX both are in one dataset, saved by labcore's ``measure()``. On QICK and DUMMY ``self.sweep`` is a
+        ``(before, after)`` pair; each is run with the runner and data folder set by
+        ``configure_protocols`` (like ``measure()`` does) and saved as ``<name>_before`` and
+        ``<name>_after``.
+        """
+        if self.platform_type == PlatformTypes.OPX:
+            loc = super().measure()
+            self.data_loc_before = loc
+            self.data_loc_after = loc
+            return loc
+
+        sweep_before, sweep_after = self.sweep
+        self.data_loc_before = Path(labcore_base.RUNNER_FUNCTION(sweep_before, labcore_base.DATADIR, f"{self.name}_before"))
+        self.data_loc_after = Path(labcore_base.RUNNER_FUNCTION(sweep_after, labcore_base.DATADIR, f"{self.name}_after"))
+        # The "before" dataset is the primary data_loc
+        self.data_loc = self.data_loc_before
+        return self.data_loc
 
     def _load_data_dummy(self):
         path_before = self.data_loc_before / "data.ddh5"
@@ -255,36 +265,6 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         data_after = datadict_from_hdf5(path_after)
         self.independents_after["frequencies"] = data_after["frequencies"]["values"]
         self.dependents_after["signal"] = data_after["signal"]["values"]
-
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick resonator spectroscopy before/after pi measurement")
-
-        sweep_before, sweep_after = self._build_sweep_qick()
-
-        # Measure before pi
-        logger.debug("Sweep created for before pi, running measurement")
-        loc_before, da_before = run_and_save_sweep(sweep_before, "data", f"{self.name}_before")
-        logger.info("Before pi measurement complete at %s", loc_before)
-
-        # Measure after pi
-        logger.debug("Sweep created for after pi, running measurement")
-        loc_after, da_after = run_and_save_sweep(sweep_after, "data", f"{self.name}_after")
-        logger.info("After pi measurement complete at %s", loc_after)
-
-        self.data_loc_before = loc_before
-        self.data_loc_after = loc_after
-
-        # Return the "before" location as the primary data_loc for compatibility
-        return loc_before
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx resonator spectroscopy before/after pi measurement")
-        opx_check_readout_window(self.params)
-        loc = measure_pulse_resonator_spec_after_pi_pulse()
-        self.data_loc_before = loc
-        self.data_loc_after = loc
-        logger.info("Measurement complete")
-        return loc
 
     def _load_data_qick(self):
         # Load before data
