@@ -351,8 +351,8 @@ class ResonatorSpectroscopyVsFlux(ProtocolOperation):
     _SIM_NOISE_SIGMA = 0.2
     _SIM_EARTH_FLUX = 0.5
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
     
         self._register_inputs(
             repetitions=Repetition(params),
@@ -435,7 +435,7 @@ class ResonatorSpectroscopyVsFlux(ProtocolOperation):
 
     def _measure_dummy(self) -> Path:
         logger.info("Starting dummy resonator spectroscopy vs flux (simulated fake data)")
-        loc, data = run_and_save_sweep(self._build_sweep_dummy(), './data', self.file_name())
+        loc, data = run_and_save_sweep(self._build_sweep_dummy(), './data', self.name)
         logger.info(f"Dummy measurement complete, data saved to {loc}")
         return loc
 

@@ -1,7 +1,7 @@
 """
 TODO: Save measurement metadata for QICK and DUMMY protocol runs.
     Current state:
-    * QICK and DUMMY operations save with ``run_and_save_sweep(sweep, "data", self.file_name())``.
+    * QICK and DUMMY operations save with ``run_and_save_sweep(sweep, "data", self.name)``.
       This writes only the data: no parameter snapshot, no instrument snapshots,
       no python environment, no git commit hash.
     * OPX operations go through ``measurement_lib/opx/advanced/qubit_tuneup.py``, which calls
@@ -9,7 +9,7 @@ TODO: Save measurement metadata for QICK and DUMMY protocol runs.
       (``parameters``, one snapshot per instrument client, ``python_environment``,
       ``current_commit``, ``save_action_kwargs=True``) and then calls ``run_and_save_sweep``.
       Those helpers also use their own hardcoded names (e.g. ``f"{qn}_power_rabi"``), so
-      ``execute(name=...)`` / ``data_name`` don't apply to OPX data yet.
+      the ``name=`` constructor argument doesn't apply to OPX data yet.
     So the same protocol produces data with different metadata (and naming) depending on the
     platform.
 

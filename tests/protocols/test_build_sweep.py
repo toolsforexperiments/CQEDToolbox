@@ -27,7 +27,6 @@ def bare_operation(cls, platform):
     """Operation instance without __init__ (no parameter manager needed)."""
     operation = object.__new__(cls)
     operation.name = cls.__name__
-    operation.data_name = None
     operation.platform_type = platform
     return operation
 

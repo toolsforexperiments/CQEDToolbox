@@ -119,8 +119,8 @@ class DetuningThreshold(CorrectionParameter):
 
 
 class ResonatorSpectroscopyAfterPi(ProtocolOperation):
-    def __init__(self, params, geometry: ResonatorGeometry | str):
-        super().__init__()
+    def __init__(self, params, geometry: ResonatorGeometry | str, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         if isinstance(geometry, str):
@@ -233,8 +233,8 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
     def _measure_dummy(self) -> Path:
         logger.info("Starting dummy resonator spectroscopy before/after pi measurement")
         sweep_before, sweep_after = self._build_sweep_dummy()
-        loc_before, _ = run_and_save_sweep(sweep_before, "data", self.file_name("_before"))
-        loc_after, _ = run_and_save_sweep(sweep_after, "data", self.file_name("_after"))
+        loc_before, _ = run_and_save_sweep(sweep_before, "data", f"{self.name}_before")
+        loc_after, _ = run_and_save_sweep(sweep_after, "data", f"{self.name}_after")
 
         self.data_loc_before = loc_before
         self.data_loc_after = loc_after
@@ -263,12 +263,12 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
 
         # Measure before pi
         logger.debug("Sweep created for before pi, running measurement")
-        loc_before, da_before = run_and_save_sweep(sweep_before, "data", self.file_name("_before"))
+        loc_before, da_before = run_and_save_sweep(sweep_before, "data", f"{self.name}_before")
         logger.info("Before pi measurement complete at %s", loc_before)
 
         # Measure after pi
         logger.debug("Sweep created for after pi, running measurement")
-        loc_after, da_after = run_and_save_sweep(sweep_after, "data", self.file_name("_after"))
+        loc_after, da_after = run_and_save_sweep(sweep_after, "data", f"{self.name}_after")
         logger.info("After pi measurement complete at %s", loc_after)
 
         self.data_loc_before = loc_before

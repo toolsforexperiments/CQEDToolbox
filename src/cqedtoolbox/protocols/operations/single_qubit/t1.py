@@ -219,8 +219,8 @@ class T1Operation(ProtocolOperation):
     _SIM_NOISE_AMP = 0.02
     _SIM_OFFSET = 0.4 + 0.4j
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
 
         self.params = params
 
@@ -294,7 +294,7 @@ class T1Operation(ProtocolOperation):
 
     def _measure_dummy(self) -> Path:
         logger.info("Starting dummy T1 measurement")
-        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.file_name())
+        loc, _ = run_and_save_sweep(self._build_sweep_dummy(), "data", self.name)
         logger.info("Dummy measurement complete")
         return loc
 
@@ -313,7 +313,7 @@ class T1Operation(ProtocolOperation):
         try:
             sweep = self._build_sweep_qick()
             logger.debug("Sweep created, running measurement")
-            loc, da = run_and_save_sweep(sweep, "data", self.file_name())
+            loc, da = run_and_save_sweep(sweep, "data", self.name)
         finally:
             n_echoes(previous_n_echoes)
         logger.info("Measurement complete")
