@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -11,7 +10,6 @@ plt.switch_backend("agg")
 from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fitfuncs.generic import Gaussian
 from labcore.measurement.sweep import sweep_parameter
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.record import record_as, independent, dependent
 
@@ -109,8 +107,8 @@ class FluxoniumPiSpectroscopy(ProtocolOperation):
     _SIM_NOISE_SIGMA = 0.02
     _SIM_EARTH_FLUX = 0.0
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
 
         self._register_inputs(
             repetitions=Repetition(params),
@@ -145,15 +143,14 @@ class FluxoniumPiSpectroscopy(ProtocolOperation):
         self.figure_paths = []
 
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self):
         """
-        Generate fake double-hanger res_spec-vs-flux data for fluxonium after gain pulse to activate qubit.
+        Build (without running or saving) the sweep that generates fake double-hanger res_spec-vs-flux data for fluxonium after gain pulse to activate qubit.
         Uses theoretical fr_g(flux) and fr_e(flux) to build a synthetic
         3D S21[reps, flux, freq] map, with additive complex Gaussian noise.
         The interface matches _measure_quick: same inputs, same ddh5 layout, and measure the faked qubit with given scanned ranges.
         """
 
-        logger.info("Starting dummy fluxonium pi spectroscopy vs flux (simulated data)")
 
         n_rep = self.repetitions()
         n_flux = self.flux_steps()
@@ -195,16 +192,12 @@ class FluxoniumPiSpectroscopy(ProtocolOperation):
         
         flux_grid = np.broadcast_to(flux_vals[:, None], (n_flux, n_freq))
         freq_grid = np.broadcast_to(freq_vals[None, :], (n_flux, n_freq))
-        sweep = (
+        return (
             sweep_parameter("rep", range(n_rep))
             @ record_as(lambda:flux_grid, independent("current"))
             @ record_as(lambda: freq_grid, independent("qubit_drive_frequency"))
             @ record_as(_dummy_hanger_signal, dependent("signal"))
         )
-        loc, data = run_and_save_sweep(sweep, './data', 'my_data')
-        logger.info(f"Dummy measurement complete, data saved to {loc}")
-        return loc
-
 
     def _load_data_dummy(self):
         path = self.data_loc / "data.ddh5"

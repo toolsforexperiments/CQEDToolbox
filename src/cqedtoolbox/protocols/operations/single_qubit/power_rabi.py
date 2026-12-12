@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -9,12 +8,11 @@ plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fitfuncs.generic import Cosine
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement import sweep_parameter, record_as
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 
 from labcore.protocols.base import (
-    ProtocolOperation, serialize_fit_params,
+    ProtocolOperation, OperationStatus, serialize_fit_params,
     CorrectionParameter, CheckResult, Correction, EvaluateResult, PlatformTypes,
 )
 from cqedtoolbox.protocols.parameters import (
@@ -200,6 +198,16 @@ class IncreaseAveragingCorrection(Correction):
     def report_output(self) -> str:
         return self._last_change
 
+    # TODO: Move correction restoration and terminal cleanup into labcore's
+    # correction lifecycle, including cleanup when an attempt raises or is
+    # interrupted (currently restore() only runs from correct()).
+    def restore(self) -> None:
+        if self._original_reps is not None:
+            self.reps_param(self._original_reps)
+        self._original_reps = None
+        self._count = 0
+        self._last_change = ""
+
 
 class IncreaseStepsCorrection(Correction):
     name = "increase_steps"
@@ -321,11 +329,18 @@ class SyntheticPowerRabiData:
 
 class PowerRabi(ProtocolOperation):
 
+    # Offset guesses smaller than this fraction of |A| are snapped to exactly 0.
+    # rotate_complex_qubit_data mean-centers the data (PCA), so the mean-based
+    # offset guess can be ~1e-16. lmfit's leastsq uses a relative finite-difference
+    # step, which is then too small to change the model: `of` never moves, the
+    # covariance is singular, and all stderrs come back None.
+    _OFFSET_SNAP_REL = 1e-4
+
     _SIM_PI_AMP = 0.5
     _SIM_NOISE_AMP = 0.05
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         self._register_inputs(
@@ -405,35 +420,22 @@ class PowerRabi(ProtocolOperation):
             return self.qubit_gain() * pi_point
         return pi_point
 
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick power rabi measurement")
+    def _build_sweep_qick(self):
+        """QICK amplitude Rabi program. Returns the sweep without running or saving it (see ``sweep``)."""
+        return AmplitudeRabiProgram()
 
-        sweep = AmplitudeRabiProgram()
-        logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Measurement complete")
+    def _build_sweep_opx(self):
+        """OPX power Rabi sweep (amplitude relative to the current pi pulse). Returns the sweep without running or saving it (see ``sweep``)."""
+        return measure_power_rabi(return_sweep=True)
 
-        return loc
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx power rabi measurement")
-        loc = measure_power_rabi()
-        logger.info("Measurement complete")
-        return loc
-
-    def _measure_dummy(self):
-        logger.info("Starting dummy power rabi measurement")
+    def _build_sweep_dummy(self):
+        """Synthetic power Rabi sweep over the configured gain range. Returns the sweep without running or saving it (see ``sweep``)."""
         gains = np.linspace(self.start_gain(), self.end_gain(), int(self.steps_gain()))
         generator = SyntheticPowerRabiData(
             pi_amp = self._SIM_PI_AMP,
             noise_amp = self._SIM_NOISE_AMP
         )
-
-        sweep = sweep_parameter("gains", gains, record_as(generator.generate, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-
-        logger.info("Dummy measurement complete")
-        return loc
+        return sweep_parameter("gains", gains, record_as(generator.generate, "signal"))
 
     def _load_data_qick(self):
         data = load_as_xr(self.data_loc)
@@ -457,7 +459,12 @@ class PowerRabi(ProtocolOperation):
 
     def _fit_cosine(self, gains, signal, fig_title="") -> tuple:
         fit = Cosine(gains, signal)
-        fit_result = fit.run(fit)
+        guess = fit.guess(gains, signal)
+        overrides = {}
+        if abs(guess["of"]) < self._OFFSET_SNAP_REL * abs(guess["A"]):
+            logger.debug(f"Snapping offset guess {guess['of']:.3g} to 0 (A guess {guess['A']:.3g})")
+            overrides["of"] = 0.0
+        fit_result = fit.run(params=overrides)
         fit_curve = fit_result.eval()
         residuals = signal - fit_curve
         amp = fit_result.params["A"].value
@@ -532,4 +539,6 @@ class PowerRabi(ProtocolOperation):
         )
 
         result = super().correct(result)   # adds check table + success update line
+        if result.status in (OperationStatus.SUCCESS, OperationStatus.FAILURE):
+            self._increase_averaging.restore()
         return result

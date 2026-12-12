@@ -9,13 +9,12 @@ plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fitfuncs.generic import ExponentialDecay
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import sweep_parameter
 from labcore.measurement.record import record_as
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 
 from labcore.protocols.base import (
-    ProtocolOperation, serialize_fit_params,
+    ProtocolOperation, OperationStatus, serialize_fit_params,
     CorrectionParameter, CheckResult, Correction, EvaluateResult, PlatformTypes
 )
 from cqedtoolbox.protocols.parameters import (
@@ -26,6 +25,7 @@ from cqedtoolbox.protocols.parameters import (
     ReadoutLength,
     T1,
     Delay,
+    NEchos,
 )
 from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_t1
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import T1Program
@@ -188,20 +188,38 @@ class IncreaseAveragingCorrection(Correction):
     def report_output(self) -> str:
         return self._last_change
 
+    # TODO: Move correction restoration and terminal cleanup into labcore's
+    # correction lifecycle, including cleanup when an attempt raises or is
+    # interrupted (currently restore() only runs from correct()).
+    def restore(self) -> None:
+        if self._original_reps is not None:
+            self.reps_param(self._original_reps)
+        self._original_reps = None
+        self._count = 0
+        self._last_change = ""
+
 
 # ---------------------------------------------------------------------------
 # Operation
 # ---------------------------------------------------------------------------
 
 class T1Operation(ProtocolOperation):
+    """T1 (energy relaxation) measurement.
+
+    WARNING — ``sweep`` on QICK does NOT set ``n_echoes``.
+    The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
+    ``n_echoes = 0`` (T1: no echo pulses) for its run and restores the previous value afterwards; the sweep
+    returned by ``sweep`` does not. You MUST set ``n_echoes`` to 0 yourself before running it,
+    otherwise the measurement silently runs the wrong pulse sequence.
+    """
 
     _SIM_T1 = 20.0
     _SIM_AMP = 0.35 + 0.35j
     _SIM_NOISE_AMP = 0.02
     _SIM_OFFSET = 0.4 + 0.4j
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
 
         self.params = params
 
@@ -251,35 +269,48 @@ class T1Operation(ProtocolOperation):
         self.residuals = None
         self.snr = None
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy T1 measurement")
+    def _build_sweep_dummy(self):
+        """Synthetic T1 sweep. Returns the sweep without running or saving it (see ``sweep``)."""
         delays = np.linspace(0, 5 * self._SIM_T1, int(self.steps()))
         signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T1)
                   + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
-        sweep = sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Dummy measurement complete")
-        return loc
+        return sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
+
+    def _build_sweep_qick(self):
+        """QICK T1Program. Returns the sweep without running or saving it (see ``sweep``).
+
+        WARNING — ``sweep`` on QICK does NOT set ``n_echoes``.
+        The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
+        ``n_echoes = 0`` (T1: no echo pulses) for its run and restores the previous value afterwards; the sweep
+        returned by ``sweep`` does not. You MUST set ``n_echoes`` to 0 yourself before running it,
+        otherwise the measurement silently runs the wrong pulse sequence.
+        """
+        return T1Program()
+
+    def _build_sweep_opx(self):
+        """OPX T1 sweep. Returns the sweep without running or saving it (see ``sweep``)."""
+        return measure_t1(return_sweep=True)
+
+    def measure(self) -> Path:
+        """On QICK, run with ``n_echoes = 0`` (T1: no echo pulses) and restore the previous value afterwards.
+
+        The QICK program reads ``n_echoes`` when the sweep runs; ``self.sweep`` alone does not set it.
+        """
+        if self.platform_type != PlatformTypes.QICK:
+            return super().measure()
+        n_echoes = NEchos(self.params)
+        previous_n_echoes = n_echoes()
+        n_echoes(0)
+        try:
+            return super().measure()
+        finally:
+            n_echoes(previous_n_echoes)
 
     def _load_data_dummy(self):
         data = load_as_xr(self.data_loc)
         rotated = rotate_complex_qubit_data(data)[0]
         self.independents["delays"] = rotated["delays"].values
         self.dependents["signal"] = rotated["signal"].values
-
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick T1 measurement")
-        sweep = T1Program()
-        logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Measurement complete")
-        return loc
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx T1 measurement")
-        loc = measure_t1()
-        logger.info("Measurement complete")
-        return loc
 
     def _load_data_qick(self):
         data = load_as_xr(self.data_loc)
@@ -373,4 +404,6 @@ class T1Operation(ProtocolOperation):
         )
 
         result = super().correct(result)  # adds check table + success update lines
+        if result.status in (OperationStatus.SUCCESS, OperationStatus.FAILURE):
+            self._increase_averaging.restore()
         return result

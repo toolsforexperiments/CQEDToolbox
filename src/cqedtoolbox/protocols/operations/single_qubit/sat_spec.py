@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -11,7 +10,6 @@ plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis, Fit
 from labcore.analysis.fitfuncs.generic import Lorentzian
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 from labcore.measurement.sweep import sweep_parameter
 from labcore.measurement.record import record_as
@@ -412,6 +410,16 @@ class IncreaseAveragingCorrection(Correction):
     def report_output(self) -> str:
         return self._last_change
 
+    # TODO: Move correction restoration and terminal cleanup into labcore's
+    # correction lifecycle, including cleanup when an attempt raises or is
+    # interrupted (currently restore() only runs from correct()).
+    def restore(self) -> None:
+        if self._original_reps is not None:
+            self.reps_param(self._original_reps)
+        self._original_reps = None
+        self._count = 0
+        self._last_change = ""
+
 
 class IncreaseSamplingRateCorrection(Correction):
     name = "increase_sampling_rate"
@@ -556,8 +564,8 @@ class SaturationSpectroscopy(ProtocolOperation):
     _DUMMY_ANGLE = np.pi / 4
 
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         self._register_inputs(
@@ -630,22 +638,17 @@ class SaturationSpectroscopy(ProtocolOperation):
         self.snr = None
         self.residuals = None
 
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick saturation spectroscopy measurement")
+    def _build_sweep_qick(self):
+        """QICK pulse-probe spectroscopy program. Returns the sweep without running or saving it (see ``sweep``)."""
+        return PulseProbeSpectroscopy()
 
-        sweep = PulseProbeSpectroscopy()
-        logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Measurement complete")
+    def _build_sweep_opx(self):
+        """OPX saturation spectroscopy sweep. Returns the sweep without running or saving it (see ``sweep``).
 
-        return loc
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx saturation spectroscopy measurement")
+        Raises if the qubit frequency window does not fit the allowed IF range (read-only check).
+        """
         opx_check_qubit_window(self.params, "scripts.qubit_tuneup.saturation_spec_range")
-        loc = measure_qubit_ssb_spec_saturation()
-        logger.info("Measurement complete")
-        return loc
+        return measure_qubit_ssb_spec_saturation(return_sweep=True)
 
     def _load_data_qick(self):
         data = load_as_xr(self.data_loc)
@@ -665,10 +668,8 @@ class SaturationSpectroscopy(ProtocolOperation):
         self.independents["frequencies"] = data["ssb_frequency"].values + lo
         self.dependents["signal"] = data["signal"].values
 
-    def _measure_dummy(self) -> Path:
-        """Create synthetic saturation spectroscopy data using a sweep"""
-        logger.info("Starting dummy saturation spectroscopy measurement")
-
+    def _build_sweep_dummy(self):
+        """Synthetic saturation spectroscopy sweep. Returns the sweep without running or saving it (see ``sweep``)."""
         start_f = self.start_freq()
         end_f = self.end_freq()
         num_steps = int(self.steps())
@@ -685,12 +686,7 @@ class SaturationSpectroscopy(ProtocolOperation):
             noise_amp=self._DUMMY_NOISE_AMP
         )
 
-        sweep = sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))
-
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Dummy saturation spectroscopy measurement complete.")
-
-        return loc
+        return sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))
 
     def _load_data_dummy(self):
         """Load dummy data from disk (same as _load_data_qick)"""
@@ -822,5 +818,8 @@ class SaturationSpectroscopy(ProtocolOperation):
 
         # Let super() add the check table; no auto-figure since figure_paths is cleared
         result = super().correct(result)
+
+        if result.status in (OperationStatus.SUCCESS, OperationStatus.FAILURE):
+            self._increase_averaging.restore()
 
         return result

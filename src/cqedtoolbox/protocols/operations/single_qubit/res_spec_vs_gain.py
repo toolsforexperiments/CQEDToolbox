@@ -8,13 +8,12 @@ import matplotlib.pyplot as plt
 plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 from labcore.measurement import sweep_parameter
 from labcore.measurement.record import recording, dep, indep
 
 from labcore.protocols.base import (ProtocolOperation, OperationStatus, serialize_fit_params,
-                                    CorrectionParameter, CheckResult, Correction, EvaluateResult)
+                                    CorrectionParameter, CheckResult, Correction, EvaluateResult, PlatformTypes)
 from cqedtoolbox.protocols.operations import ResonatorGeometry
 from cqedtoolbox.protocols.parameters import (
     Repetition,
@@ -31,7 +30,9 @@ from cqedtoolbox.protocols.operations.single_qubit.res_spec import (
     f0_fit_problems,
     fit_reliability_problem,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec_vs_readout_amp
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
+    measure_pulse_resonator_spec_vs_readout_amp
+)
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqGainSweepProgram
 
@@ -212,13 +213,23 @@ class IncreaseRepetitionsCorrection(Correction):
     def report_output(self) -> str:
         return self._last_change
 
+    # TODO: Move correction restoration and terminal cleanup into labcore's
+    # correction lifecycle, including cleanup when an attempt raises or is
+    # interrupted (currently restore() only runs from correct()).
+    def restore(self) -> None:
+        if self._original_reps is not None:
+            self.reps_param(self._original_reps)
+        self._original_reps = None
+        self._count = 0
+        self._last_change = ""
+
 
 class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
     _SIM_N_GAIN_STEPS = 11
 
-    def __init__(self, params, geometry: ResonatorGeometry | str):
-        super().__init__()
+    def __init__(self, params, geometry: ResonatorGeometry | str, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         if isinstance(geometry, str):
@@ -304,33 +315,46 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
         return None
 
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick resonator spectroscopy vs gain measurement")
+    def _build_sweep_qick(self):
+        """QICK frequency-vs-gain resonator program. Returns the sweep without running or saving it (see ``sweep``)."""
+        return FreqGainSweepProgram()
 
-        sweep = FreqGainSweepProgram()
-        logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Measurement complete")
+    def _build_sweep_opx(self):
+        """OPX resonator spectroscopy nested in a readout-amplitude sweep. Returns the sweep without running or saving it (see ``sweep``).
 
-        return loc
+        Raises if the readout window does not fit the allowed IF range (read-only check).
 
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx resonator spectroscopy vs gain measurement")
+        Note: when run, this sweep writes each amplitude into the readout amp parameter and leaves it at the
+        last value. ``measure()`` restores the original readout gain afterwards and runs with
+        ``single_transmon.options.repetition_delay`` set to ``_OPX_REPETITION_DELAY`` (10 us, also restored); the returned sweep does
+        neither, so restore the gain and set the delay yourself.
+        """
         opx_check_readout_window(self.params)
-        # The OPX sweep writes each gain into the readout amp parameter and leaves it at the sweep end.
-        # Put the original back (also on errors/interrupts); on SUCCESS the success update then writes optimal_gain.
-        # It also sets a short shot delay on the global single_transmon options; put back the delay setup chose
-        # (e.g. 10*T1) so the following ops let the qubit relax between shots.
-        original_gain = self.readout_gain()
+        return measure_pulse_resonator_spec_vs_readout_amp(return_sweep=True)
+
+    # Shot delay for resonator spectroscopy on OPX (ns): the qubit isn't driven, so no need to wait for it
+    # to relax. Same value measure_pulse_resonator_spec_vs_readout_amp uses.
+    _OPX_REPETITION_DELAY = 10_000
+
+    def measure(self) -> Path:
+        """On OPX, run with a short shot delay (``_OPX_REPETITION_DELAY`` ns), then put back the previous delay
+        and readout gain.
+
+        The previous delay (e.g. 10*T1) lets the following operations' qubit relax between shots. The sweep
+        writes each gain into the readout amp parameter and leaves it at the last value, so the original gain is
+        restored, also on errors/interrupts. On SUCCESS the success update then writes the optimal gain.
+        """
+        if self.platform_type != PlatformTypes.OPX:
+            return super().measure()
         original_delay = single_transmon.options.repetition_delay
+        original_gain = self.readout_gain()
+        single_transmon.options.repetition_delay = self._OPX_REPETITION_DELAY
         try:
-            loc = measure_pulse_resonator_spec_vs_readout_amp()
+            return super().measure()
         finally:
-            self.readout_gain(original_gain)
             single_transmon.options.repetition_delay = original_delay
+            self.readout_gain(original_gain)
             logger.info(f"Readout gain restored to {original_gain}, repetition delay to {original_delay} ns")
-        logger.info("Measurement complete")
-        return loc
 
     def _load_data_qick(self):
         path = self.data_loc / "data.ddh5"
@@ -354,7 +378,8 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
         self.independents["gains"] = gains
         self.dependents["signal"] = data["signal_Re"].values + 1j * data["signal_Im"].values
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self):
+        """Synthetic resonator-vs-gain sweep (frequency outer, gain recorded per point). Returns the sweep without running or saving it (see ``sweep``)."""
 
         freq_shift_per_gain_unit = -.5e6  # MHz per gain unit
 
@@ -379,11 +404,7 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
             return gains, ret_signal
 
-        sweep = sweep_parameter("frequencies", np.linspace(self.start_frequency(), self.end_frequency(), int(self.readout_steps())), generate_signals)
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-
-        logger.info("Dummy measurement complete")
-        return loc
+        return sweep_parameter("frequencies", np.linspace(self.start_frequency(), self.end_frequency(), int(self.readout_steps())), generate_signals)
 
     def _load_data_dummy(self):
         """Load dummy data from file"""
@@ -614,6 +635,9 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
         ])
 
         result = super().correct(result)  # check table + success update (writes readout_gain)
+
+        if result.status in (OperationStatus.SUCCESS, OperationStatus.FAILURE):
+            self._increase_repetitions.restore()
 
         # Always show the per-trace fits: on a failed attempt they're what explains the failure.
         gains = self.independents["gains"][0]

@@ -25,7 +25,7 @@ SCRIPT = "qubit_tuneup"
 
 #### RESONATOR TUNE UP ###########################################################################
 
-def measure_pulse_resonator_spec():
+def measure_pulse_resonator_spec(return_sweep=False):
     # things we infer automatically
     qn = getp("active.qubit", None)
     roif = getp(f"{qn}.readout.IF")
@@ -36,7 +36,6 @@ def measure_pulse_resonator_spec():
     stop = roif + range // 2
 
     delay = 10_000
-    single_transmon.options.repetition_delay = delay
 
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
@@ -48,12 +47,16 @@ def measure_pulse_resonator_spec():
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return measurement
+    single_transmon.options.repetition_delay = delay
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_pulsed_resonator_spec")
 
     return data_loc
 
 
-def measure_pulse_resonator_spec_vs_readout_amp():
+def measure_pulse_resonator_spec_vs_readout_amp(return_sweep=False):
     # things we infer automatically
     qn = getp("active.qubit", None)
     roif = getp(f"{qn}.readout.IF")
@@ -64,7 +67,6 @@ def measure_pulse_resonator_spec_vs_readout_amp():
     stop = roif + range // 2
 
     delay = 10_000
-    single_transmon.options.repetition_delay = delay
 
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
@@ -87,13 +89,17 @@ def measure_pulse_resonator_spec_vs_readout_amp():
 
     sweep = sweep_parameter(ro_amp, np.linspace(a0, a1, na)) @ measurement
 
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return sweep
+    single_transmon.options.repetition_delay = delay
     data_loc, _ = run_measurement(
         sweep=sweep, name=f"{qn}_pulsed_resonator_spec_vs_pwr"
     )
 
     return data_loc
 
-def measure_pulse_resonator_spec_after_pi_pulse():
+def measure_pulse_resonator_spec_after_pi_pulse(return_sweep=False):
     # things we infer automatically
     qn = getp("active.qubit", None)
     roif = getp(f"{qn}.readout.IF")
@@ -113,6 +119,9 @@ def measure_pulse_resonator_spec_after_pi_pulse():
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return measurement
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_pulsed_resonator_spec_after_pulse")
 
     return data_loc
@@ -121,7 +130,7 @@ def measure_pulse_resonator_spec_after_pi_pulse():
 #### QUBIT TUNE UP ###########################################################################
 
 
-def measure_qubit_ssb_spec_saturation():
+def measure_qubit_ssb_spec_saturation(return_sweep=False):
     qn = getp("active.qubit", None)
 
     qnif = getp(f"{qn}.IF")
@@ -141,12 +150,15 @@ def measure_qubit_ssb_spec_saturation():
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return measurement
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_ssb_saturation_spec")
 
     return data_loc
 
 
-def measure_power_rabi():
+def measure_power_rabi(return_sweep=False):
     da = getp(f"scripts.{SCRIPT}.rabi_step", 0.05)
     rng = getp(f"scripts.{SCRIPT}.rabi_range", 2)
     nreps = int(getp("opx.default_reps"))
@@ -159,6 +171,9 @@ def measure_power_rabi():
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return measurement
     data_loc, _ = run_measurement(
         sweep=measurement, name=f"{single_transmon.options.qubit_element}_power_rabi"
     )
@@ -360,7 +375,7 @@ def measure_gradient_time_rabi():
     return data_loc
 
 
-def measure_pi_spec():
+def measure_pi_spec(return_sweep=False):
     qn = getp("active.qubit", None)
     duration = getp(f"scripts.{SCRIPT}.pispec_pulselen")
     fc = getp(f"{qn}.IF")
@@ -393,6 +408,9 @@ def measure_pi_spec():
         collector_options=dict(batchsize=batchsize),
     )
 
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return measurement
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_ssb_spec_pi")
     return data_loc
 
@@ -421,7 +439,7 @@ def analyze_pi_spec(loc, update=True):
     return da
 
 
-def measure_t1():
+def measure_t1(return_sweep=False):
     qn = getp("active.qubit", None)
     start = 16
     stop = getp(f"{qn}.T1") * 5
@@ -436,6 +454,9 @@ def measure_t1():
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return measurement
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_T1")
     return data_loc
 
@@ -475,7 +496,7 @@ def analyze_t1(loc, update=True, fit_kwargs={}):
 
     return da
 
-def measure_t2(n_echos, nppp=8):
+def measure_t2(n_echos, nppp=8, return_sweep=False):
     qn = getp("active.qubit", None)
     nppp = getp(f"scripts.{SCRIPT}.t2_nppp")
     if n_echos == 0:
@@ -503,6 +524,9 @@ def measure_t2(n_echos, nppp=8):
         n_echos=n_echos,
         collector_options=dict(batchsize=batchsize),
     )
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return measurement
     data_loc, _ = run_measurement(
         sweep=measurement, name=f"{qn}_T2-{n_echos}_Echo_{detuning:.3f}MHz_detuned"
     )
@@ -584,13 +608,16 @@ def analyze_t2e(loc, update=True, fit_kwargs={}):
 
 
 # calls readout calibration measurement
-def measure_readout_calibration(qubit_name, n_reps):
+def measure_readout_calibration(qubit_name, n_reps, return_sweep=False):
     """
     This calls the readout_calibration measurement.
     We pass in the qubit we want to calibrate and the number of reps we want
     """
 
     msmt = single_transmon.readout_calibration(n_reps=n_reps, collector_options=dict(batchsize=n_reps))
+    # return_sweep=True: return the sweep without running it (used by the protocol operations)
+    if return_sweep:
+        return msmt
     data_loc, _ = run_measurement(sweep=msmt, name=f"{qubit_name}_ROcal")
     return data_loc
 
