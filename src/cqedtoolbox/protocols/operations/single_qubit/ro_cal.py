@@ -29,8 +29,8 @@ logger = logging.getLogger(__name__)
 
 class ReadoutCalibration(ProtocolOperation):
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
 
         self.params = params  # Store params for reps/steps access
 
