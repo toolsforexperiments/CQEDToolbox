@@ -29,8 +29,8 @@ logger = logging.getLogger(__name__)
 
 class ReadoutCalibration(ProtocolOperation):
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
 
         self.params = params  # Store params for reps/steps access
 
@@ -78,12 +78,12 @@ class ReadoutCalibration(ProtocolOperation):
         ig = (self._SIM_GROUND_CENTER[0] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)
               + 1j * (self._SIM_GROUND_CENTER[1] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)))
         sweep_ground = sweep_parameter("shots", shots, record_as(lambda s: ig, "g"))
-        loc_ground, _ = run_and_save_sweep(sweep_ground, "data", self.file_name("_ground"))
+        loc_ground, _ = run_and_save_sweep(sweep_ground, "data", f"{self.name}_ground")
 
         ie = (self._SIM_EXCITED_CENTER[0] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)
               + 1j * (self._SIM_EXCITED_CENTER[1] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)))
         sweep_excited = sweep_parameter("shots", shots, record_as(lambda s: ie, "e"))
-        loc_excited, _ = run_and_save_sweep(sweep_excited, "data", self.file_name("_excited"))
+        loc_excited, _ = run_and_save_sweep(sweep_excited, "data", f"{self.name}_excited")
 
         self.data_loc_ground = loc_ground
         self.data_loc_excited = loc_excited
@@ -120,13 +120,13 @@ class ReadoutCalibration(ProtocolOperation):
             # Measure ground state
             sweep_ground = SingleShotGroundProgram()
             logger.debug("Ground state sweep created, running measurement")
-            loc_ground, da_ground = run_and_save_sweep(sweep_ground, "data", self.file_name("_ground"))
+            loc_ground, da_ground = run_and_save_sweep(sweep_ground, "data", f"{self.name}_ground")
             logger.info("Ground state measurement complete at %s", loc_ground)
 
             # Measure excited state
             sweep_excited = SingleShotExcitedProgram()
             logger.debug("Excited state sweep created, running measurement")
-            loc_excited, da_excited = run_and_save_sweep(sweep_excited, "data", self.file_name("_excited"))
+            loc_excited, da_excited = run_and_save_sweep(sweep_excited, "data", f"{self.name}_excited")
             logger.info("Excited state measurement complete at %s", loc_excited)
 
             self.data_loc_ground = loc_ground

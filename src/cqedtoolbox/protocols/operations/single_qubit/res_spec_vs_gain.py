@@ -227,8 +227,8 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
     _SIM_N_GAIN_STEPS = 11
 
-    def __init__(self, params, geometry: ResonatorGeometry | str):
-        super().__init__()
+    def __init__(self, params, geometry: ResonatorGeometry | str, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         if isinstance(geometry, str):
@@ -319,7 +319,7 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
         sweep = FreqGainSweepProgram()
         logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, da = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Measurement complete")
 
         return loc
@@ -390,7 +390,7 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
             return gains, ret_signal
 
         sweep = sweep_parameter("frequencies", np.linspace(self.start_frequency(), self.end_frequency(), int(self.readout_steps())), generate_signals)
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, _ = run_and_save_sweep(sweep, "data", self.name)
 
         logger.info("Dummy measurement complete")
         return loc

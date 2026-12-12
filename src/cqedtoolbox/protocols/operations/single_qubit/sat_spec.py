@@ -566,8 +566,8 @@ class SaturationSpectroscopy(ProtocolOperation):
     _DUMMY_ANGLE = np.pi / 4
 
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         self._register_inputs(
@@ -645,7 +645,7 @@ class SaturationSpectroscopy(ProtocolOperation):
 
         sweep = PulseProbeSpectroscopy()
         logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, da = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Measurement complete")
 
         return loc
@@ -697,7 +697,7 @@ class SaturationSpectroscopy(ProtocolOperation):
 
         sweep = sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))
 
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, _ = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Dummy saturation spectroscopy measurement complete.")
 
         return loc

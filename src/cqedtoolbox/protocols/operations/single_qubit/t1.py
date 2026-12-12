@@ -211,8 +211,8 @@ class T1Operation(ProtocolOperation):
     _SIM_NOISE_AMP = 0.02
     _SIM_OFFSET = 0.4 + 0.4j
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
 
         self.params = params
 
@@ -268,7 +268,7 @@ class T1Operation(ProtocolOperation):
         signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T1)
                   + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
         sweep = sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, _ = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Dummy measurement complete")
         return loc
 
@@ -287,7 +287,7 @@ class T1Operation(ProtocolOperation):
         try:
             sweep = T1Program()
             logger.debug("Sweep created, running measurement")
-            loc, da = run_and_save_sweep(sweep, "data", self.file_name())
+            loc, da = run_and_save_sweep(sweep, "data", self.name)
         finally:
             n_echoes(previous_n_echoes)
         logger.info("Measurement complete")

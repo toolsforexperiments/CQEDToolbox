@@ -154,8 +154,8 @@ class T2ROperation(ProtocolOperation):
     _SIM_AMP = 0.35 + 0.35j
     _SIM_NOISE_AMP = 0.02
     _SIM_OFFSET = 0.4 + 0.4j
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
 
         self.params = params
 
@@ -202,7 +202,7 @@ class T2ROperation(ProtocolOperation):
         signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T2R) * np.exp(2j * np.pi * self._SIM_DETUNING * delays)
                   + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
         sweep = sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.file_name())
+        loc, _ = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Dummy measurement complete")
         return loc
 
@@ -221,7 +221,7 @@ class T2ROperation(ProtocolOperation):
         try:
             sweep = T2RProgram()
             logger.debug("Sweep created, running measurement")
-            loc, da = run_and_save_sweep(sweep, "data", self.file_name())
+            loc, da = run_and_save_sweep(sweep, "data", self.name)
         finally:
             n_echoes(previous_n_echoes)
         logger.info("Measurement complete")

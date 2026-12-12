@@ -183,8 +183,8 @@ class FluxoniumPowerRabi(ProtocolOperation):
     _SIM_NOISE_SIGMA = 0.02
     _SIM_EARTH_FLUX = 0.0
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
     
         self._register_inputs(
             repetitions=Repetition(params),
@@ -270,7 +270,7 @@ class FluxoniumPowerRabi(ProtocolOperation):
             @ record_as(lambda: V_grid, independent("rabi_power"))
             @ record_as(_dummy_hanger_signal, dependent("signal"))
         )
-        loc, data = run_and_save_sweep(sweep, './data', self.file_name())
+        loc, data = run_and_save_sweep(sweep, './data', self.name)
         logger.info(f"Dummy measurement complete, data saved to {loc}")
         return loc
 

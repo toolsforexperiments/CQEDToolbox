@@ -28,7 +28,6 @@ class MutableParameter:
 def make_operation():
     operation = object.__new__(pi_spec.PiSpectroscopy)
     operation.name = "PiSpectroscopy"
-    operation.data_name = None
     operation.qubit_gain = MutableParameter(0.2)
     operation.pi_length = MutableParameter(0.1)
     return operation
