@@ -316,10 +316,12 @@ class ShrinkGainRangeCorrection(Correction):
 class SyntheticPowerRabiData:
     pi_amp: float
     noise_amp: float
+    repetitions: int
 
     def generate(self, gains: float) -> np.complex128:
         signal = (np.cos(2 * np.pi * gains / (2 * self.pi_amp)) + 2) - 1j * (np.cos(2 * np.pi * gains / (2 * self.pi_amp)) + 2)
-        noise = self.noise_amp * (np.random.randn() + 1j * np.random.randn())
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        noise = noise_amp * (np.random.randn() + 1j * np.random.randn())
         return signal + noise
 
 
@@ -337,7 +339,7 @@ class PowerRabi(ProtocolOperation):
     _OFFSET_SNAP_REL = 1e-4
 
     _SIM_PI_AMP = 0.5
-    _SIM_NOISE_AMP = 0.05
+    _SIM_NOISE_AMP = 0.5
 
     def __init__(self, params, name: str | None = None):
         super().__init__(name=name)
@@ -433,7 +435,8 @@ class PowerRabi(ProtocolOperation):
         gains = np.linspace(self.start_gain(), self.end_gain(), int(self.steps_gain()))
         generator = SyntheticPowerRabiData(
             pi_amp = self._SIM_PI_AMP,
-            noise_amp = self._SIM_NOISE_AMP
+            noise_amp = self._SIM_NOISE_AMP,
+            repetitions = int(self.repetitions())
         )
         return sweep_parameter("gains", gains, record_as(generator.generate, "signal"))
 

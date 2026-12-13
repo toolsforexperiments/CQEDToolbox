@@ -527,14 +527,16 @@ class SyntheticSatSpecData:
     gamma2: float
     angle: float
     noise_amp: float
+    repetitions: int
 
     def generate(self, frequencies: ArrayLike) -> ArrayLike:
         """Saturation spec model based on Blais circuit qed eqn 127"""
         signal = 0.5 * self.f_rabi**2 / (
             self.gamma1 * self.gamma2 + (frequencies - self.fq) ** 2 * self.gamma1 / self.gamma2 + self.f_rabi ** 2
         )
-        signal_re = signal * np.cos(self.angle) + self.noise_amp * np.random.randn(*frequencies.shape)
-        signal_imag = signal * np.sin(self.angle) + self.noise_amp * np.random.randn(*frequencies.shape)
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        signal_re = signal * np.cos(self.angle) + noise_amp * np.random.randn(*frequencies.shape)
+        signal_imag = signal * np.sin(self.angle) + noise_amp * np.random.randn(*frequencies.shape)
         return signal_re + 1j * signal_imag
 
 
@@ -564,7 +566,7 @@ class SaturationSpectroscopy(ProtocolOperation):
     _DUMMY_GAMMA_1 = 1 / _DUMMY_T1
     _DUMMY_GAMMA_2 = 1 / (np.pi * _DUMMY_T2)
 
-    _DUMMY_NOISE_AMP = 0.05
+    _DUMMY_NOISE_AMP = 0.5
     _DUMMY_ANGLE = np.pi / 4
 
 
@@ -692,7 +694,8 @@ class SaturationSpectroscopy(ProtocolOperation):
             gamma1=self._DUMMY_GAMMA_1,
             gamma2=self._DUMMY_GAMMA_2,
             angle=self._DUMMY_ANGLE,
-            noise_amp=self._DUMMY_NOISE_AMP
+            noise_amp=self._DUMMY_NOISE_AMP,
+            repetitions=int(self.repetitions())
         )
 
         return sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))

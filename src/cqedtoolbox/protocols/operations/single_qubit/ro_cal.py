@@ -66,7 +66,6 @@ class ReadoutCalibration(ProtocolOperation):
         # Store old reps
         self.old_reps = None
 
-    _SIM_N_SHOTS = 1000
     _SIM_SPREAD = 0.1
     _SIM_GROUND_CENTER = (0.2, 0.0)
     _SIM_EXCITED_CENTER = (-0.2, 0.0)
@@ -77,15 +76,16 @@ class ReadoutCalibration(ProtocolOperation):
         Returns the sweeps without running or saving them (see ``sweep``). ``measure()`` saves them as
         two datasets, ``<name>_ground`` and ``<name>_excited``.
         """
-        shots = np.arange(self._SIM_N_SHOTS)
+        num_shots = int(self.repetitions())
+        shots = np.arange(num_shots)
 
-        ig = (self._SIM_GROUND_CENTER[0] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)
-              + 1j * (self._SIM_GROUND_CENTER[1] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)))
-        sweep_ground = sweep_parameter("shots", shots, record_as(lambda s: ig, "g"))
+        ig = (self._SIM_GROUND_CENTER[0] + self._SIM_SPREAD * np.random.randn(num_shots)
+              + 1j * (self._SIM_GROUND_CENTER[1] + self._SIM_SPREAD * np.random.randn(num_shots)))
+        sweep_ground = sweep_parameter("shots", shots, record_as(lambda shots: ig[shots], "g"))
 
-        ie = (self._SIM_EXCITED_CENTER[0] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)
-              + 1j * (self._SIM_EXCITED_CENTER[1] + self._SIM_SPREAD * np.random.randn(self._SIM_N_SHOTS)))
-        sweep_excited = sweep_parameter("shots", shots, record_as(lambda s: ie, "e"))
+        ie = (self._SIM_EXCITED_CENTER[0] + self._SIM_SPREAD * np.random.randn(num_shots)
+              + 1j * (self._SIM_EXCITED_CENTER[1] + self._SIM_SPREAD * np.random.randn(num_shots)))
+        sweep_excited = sweep_parameter("shots", shots, record_as(lambda shots: ie[shots], "e"))
 
         return sweep_ground, sweep_excited
 

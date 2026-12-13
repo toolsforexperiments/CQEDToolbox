@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from cqedtoolbox.protocols.operations.single_qubit.t2r import SyntheticT2Data
 import matplotlib.pyplot as plt
 
 plt.switch_backend("agg")
@@ -155,7 +156,7 @@ class T2EOperation(ProtocolOperation):
     _SIM_T2E = 30.0
     _SIM_DETUNING = 0.05
     _SIM_AMP = 0.35 + 0.35j
-    _SIM_NOISE_AMP = 0.02
+    _SIM_NOISE_AMP = 0.5
     _SIM_OFFSET = 0.4 + 0.4j
 
     def __init__(self, params, name: str | None = None):
@@ -204,9 +205,15 @@ class T2EOperation(ProtocolOperation):
     def _build_sweep_dummy(self):
         """Synthetic T2 Echo sweep. Returns the sweep without running or saving it (see ``sweep``)."""
         delays = np.linspace(0, 5 * self._SIM_T2E, int(self.steps()))
-        signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T2E) * np.exp(2j * np.pi * self._SIM_DETUNING * delays)
-                  + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
-        return sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
+        generator = SyntheticT2Data(
+            t2=self._SIM_T2E,
+            detuning=self._SIM_DETUNING,
+            amp=self._SIM_AMP,
+            offset=self._SIM_OFFSET,
+            noise_amp=self._SIM_NOISE_AMP,
+            repetitions=int(self.repetitions()),
+        )
+        return sweep_parameter("delays", delays, record_as(generator.generate, "signal"))
 
     def _build_sweep_qick(self):
         """QICK T2nProgram. Returns the sweep without running or saving it (see ``sweep``).
