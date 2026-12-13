@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from numpy.typing import ArrayLike
 import matplotlib.pyplot as plt
 
 plt.switch_backend("agg")
@@ -137,6 +138,27 @@ class IncreaseAveragingCorrection(Correction):
 
 
 # ---------------------------------------------------------------------------
+# Synthetic data helper
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SyntheticT2Data:
+    """Decaying, detuned oscillation shared by the T2R and T2E dummy measurements."""
+    t2: float
+    detuning: float
+    amp: complex
+    offset: complex
+    noise_amp: float
+    repetitions: int
+
+    def generate(self, delays: ArrayLike) -> ArrayLike:
+        signal = (self.amp * np.exp(-delays / self.t2) * np.exp(2j * np.pi * self.detuning * delays)
+                  + self.offset)
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        return signal + noise_amp * (np.random.randn() + 1j * np.random.randn())
+
+
+# ---------------------------------------------------------------------------
 # Operation
 # ---------------------------------------------------------------------------
 
@@ -152,7 +174,7 @@ class T2ROperation(ProtocolOperation):
     _SIM_T2R = 10.0
     _SIM_DETUNING = 0.05
     _SIM_AMP = 0.35 + 0.35j
-    _SIM_NOISE_AMP = 0.02
+    _SIM_NOISE_AMP = 0.5
     _SIM_OFFSET = 0.4 + 0.4j
     def __init__(self, params, name: str | None = None):
         super().__init__(name=name)
@@ -199,9 +221,15 @@ class T2ROperation(ProtocolOperation):
     def _measure_dummy(self) -> Path:
         logger.info("Starting dummy T2 Ramsey measurement")
         delays = np.linspace(0, 5 * self._SIM_T2R, int(self.steps()))
-        signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T2R) * np.exp(2j * np.pi * self._SIM_DETUNING * delays)
-                  + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
-        sweep = sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
+        generator = SyntheticT2Data(
+            t2=self._SIM_T2R,
+            detuning=self._SIM_DETUNING,
+            amp=self._SIM_AMP,
+            offset=self._SIM_OFFSET,
+            noise_amp=self._SIM_NOISE_AMP,
+            repetitions=int(self.repetitions()),
+        )
+        sweep = sweep_parameter("delays", delays, record_as(generator.generate, "signal"))
         loc, _ = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Dummy measurement complete")
         return loc

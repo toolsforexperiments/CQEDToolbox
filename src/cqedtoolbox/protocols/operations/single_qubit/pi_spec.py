@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from numpy.typing import ArrayLike
 import matplotlib.pyplot as plt
 
 plt.switch_backend("agg")
@@ -172,12 +173,30 @@ class IncreaseAveragingCorrection(Correction):
         self._last_change = ""
 
 
+# ---------------------------------------------------------------------------
+# Synthetic data helper
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SyntheticPiSpecData:
+    center: float
+    sigma: float
+    amp: float
+    noise_amp: float
+    repetitions: int
+
+    def generate(self, frequencies: ArrayLike) -> ArrayLike:
+        signal = self.amp * np.exp(-0.5 * ((frequencies - self.center) / self.sigma) ** 2)
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        return signal + noise_amp * (np.random.randn() + 1j * np.random.randn())
+
+
 class PiSpectroscopy(ProtocolOperation):
 
     _SIM_CENTER = 0.0
     _SIM_SIGMA = 3e6  # 3 MHz
     _SIM_AMP = 0.5
-    _SIM_NOISE_AMP = 0.02
+    _SIM_NOISE_AMP = 0.5
 
     def __init__(self, params, name: str | None = None):
         super().__init__(name=name)
@@ -220,13 +239,15 @@ class PiSpectroscopy(ProtocolOperation):
     def _measure_dummy(self) -> Path:
         logger.info("Starting dummy pi spectroscopy measurement")
         frequencies = np.linspace(self.start_freq(), self.end_freq(), int(self.steps()))
-        center = (self.start_freq() + self.end_freq()) / 2 + self._SIM_CENTER
+        generator = SyntheticPiSpecData(
+            center=(self.start_freq() + self.end_freq()) / 2 + self._SIM_CENTER,
+            sigma=self._SIM_SIGMA,
+            amp=self._SIM_AMP,
+            noise_amp=self._SIM_NOISE_AMP,
+            repetitions=int(self.repetitions()),
+        )
 
-        def generate(frequencies):
-            return (self._SIM_AMP * np.exp(-0.5 * ((frequencies - center) / self._SIM_SIGMA) ** 2)
-                    + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
-
-        sweep = sweep_parameter("frequencies", frequencies, record_as(generate, "signal"))
+        sweep = sweep_parameter("frequencies", frequencies, record_as(generator.generate, "signal"))
         loc, _ = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Dummy measurement complete")
         return loc

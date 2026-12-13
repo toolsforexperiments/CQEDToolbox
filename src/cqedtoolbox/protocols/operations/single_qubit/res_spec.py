@@ -74,12 +74,14 @@ class SyntheticHangerResonatorData:
     A: float
     phi: float
     noise_amp: float
-    
+    repetitions: int
+
     def generate(self, frequencies: ArrayLike) -> ArrayLike:
         Q_l = 1./(1./self.Qc + 1./self.Qi)
         Q_e_complex = self.Qc * np.exp(-1j * self.phi)
         response = self.A * (1 - (Q_l / Q_e_complex) / (1 + 2j * Q_l * (frequencies - self.f0) / self.f0))
-        return response + self.noise_amp * (np.random.randn() + 1j * np.random.randn())
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        return response + noise_amp * (np.random.randn() + 1j * np.random.randn())
 
 
 @dataclass
@@ -522,7 +524,7 @@ class ResonatorSpectroscopy(ProtocolOperation):
     _SIM_QC = 20e3
     _SIM_A = 4.0
     _SIM_PHI = 0.4
-    _SIM_NOISE_AMP = 0.05
+    _SIM_NOISE_AMP = 0.5
     
     def __init__(self, params, geometry: ResonatorGeometry | str, name: str | None = None):
         super().__init__(name=name)
@@ -654,7 +656,8 @@ class ResonatorSpectroscopy(ProtocolOperation):
             Qc = self._SIM_QC,
             A = self._SIM_A,
             phi = self._SIM_PHI,
-            noise_amp = self._SIM_NOISE_AMP
+            noise_amp = self._SIM_NOISE_AMP,
+            repetitions = int(self.repetitions())
         )
 
         sweep = sweep_parameter("frequencies", frequencies, record_as(generator.generate, "signal"))

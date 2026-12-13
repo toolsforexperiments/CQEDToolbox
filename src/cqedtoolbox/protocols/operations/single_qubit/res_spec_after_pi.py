@@ -193,7 +193,8 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
 
         gen_before = SyntheticHangerResonatorData(
             f0=_RS._SIM_F0, Qi=_RS._SIM_QI, Qc=_RS._SIM_QC,
-            A=_RS._SIM_A, phi=_RS._SIM_PHI, noise_amp=_RS._SIM_NOISE_AMP
+            A=_RS._SIM_A, phi=_RS._SIM_PHI, noise_amp=_RS._SIM_NOISE_AMP,
+            repetitions=int(self.repetitions())
         )
         # signal_before = gen_before.generate(frequencies)
         sweep_before = sweep_parameter("frequencies", frequencies, record_as(gen_before.generate, "signal"))
@@ -201,7 +202,8 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
 
         gen_after = SyntheticHangerResonatorData(
             f0=_RS._SIM_F0 + self._SIM_CHI, Qi=_RS._SIM_QI, Qc=_RS._SIM_QC,
-            A=_RS._SIM_A, phi=_RS._SIM_PHI, noise_amp=_RS._SIM_NOISE_AMP
+            A=_RS._SIM_A, phi=_RS._SIM_PHI, noise_amp=_RS._SIM_NOISE_AMP,
+            repetitions=int(self.repetitions())
         )
         # signal_after = gen_after.generate(frequencies)
         sweep_after = sweep_parameter("frequencies", frequencies, record_as(gen_after.generate, "signal"))

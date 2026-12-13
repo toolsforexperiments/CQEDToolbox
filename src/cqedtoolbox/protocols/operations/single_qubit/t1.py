@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+from numpy.typing import ArrayLike
 import matplotlib.pyplot as plt
 
 plt.switch_backend("agg")
@@ -201,6 +202,24 @@ class IncreaseAveragingCorrection(Correction):
 
 
 # ---------------------------------------------------------------------------
+# Synthetic data helper
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SyntheticT1Data:
+    t1: float
+    amp: complex
+    offset: complex
+    noise_amp: float
+    repetitions: int
+
+    def generate(self, delays: ArrayLike) -> ArrayLike:
+        signal = self.amp * np.exp(-delays / self.t1) + self.offset
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        return signal + noise_amp * (np.random.randn() + 1j * np.random.randn())
+
+
+# ---------------------------------------------------------------------------
 # Operation
 # ---------------------------------------------------------------------------
 
@@ -208,7 +227,7 @@ class T1Operation(ProtocolOperation):
 
     _SIM_T1 = 20.0
     _SIM_AMP = 0.35 + 0.35j
-    _SIM_NOISE_AMP = 0.02
+    _SIM_NOISE_AMP = 0.5
     _SIM_OFFSET = 0.4 + 0.4j
 
     def __init__(self, params, name: str | None = None):
@@ -265,9 +284,14 @@ class T1Operation(ProtocolOperation):
     def _measure_dummy(self) -> Path:
         logger.info("Starting dummy T1 measurement")
         delays = np.linspace(0, 5 * self._SIM_T1, int(self.steps()))
-        signal_gen = lambda delays: (self._SIM_AMP * np.exp(-delays / self._SIM_T1)
-                  + self._SIM_OFFSET + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
-        sweep = sweep_parameter("delays", delays, record_as(signal_gen, "signal"))
+        generator = SyntheticT1Data(
+            t1=self._SIM_T1,
+            amp=self._SIM_AMP,
+            offset=self._SIM_OFFSET,
+            noise_amp=self._SIM_NOISE_AMP,
+            repetitions=int(self.repetitions()),
+        )
+        sweep = sweep_parameter("delays", delays, record_as(generator.generate, "signal"))
         loc, _ = run_and_save_sweep(sweep, "data", self.name)
         logger.info("Dummy measurement complete")
         return loc

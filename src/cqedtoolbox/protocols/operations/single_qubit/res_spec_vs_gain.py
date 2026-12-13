@@ -383,7 +383,8 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
                     Qc=ResonatorSpectroscopy._SIM_QC,
                     A=ResonatorSpectroscopy._SIM_A,
                     phi=ResonatorSpectroscopy._SIM_PHI,
-                    noise_amp=ResonatorSpectroscopy._SIM_NOISE_AMP
+                    noise_amp=ResonatorSpectroscopy._SIM_NOISE_AMP,
+                    repetitions=int(self.repetitions())
                 )
                 ret_signal.append(generator.generate(frequencies))
 
