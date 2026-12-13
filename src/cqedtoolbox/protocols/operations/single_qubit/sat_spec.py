@@ -542,13 +542,20 @@ class SyntheticSatSpecData:
 # Operation
 # ---------------------------------------------------------------------------
 
+def gain_to_dbm(gain_v: float) -> float:
+    """Power at the sample for a sine wave in peak volts into 50 ohms with 100 dB loss."""
+    if gain_v == 0:
+        return -np.inf
+    power_mw = 1000 * gain_v**2 / (2 * 50)
+    return 10 * np.log10(power_mw) - 100
+
+
 class SaturationSpectroscopy(ProtocolOperation):
 
     _DUMMY_F_Q = 5e9
     _DUMMY_F_R = 7e9
     _DUMMY_DELTA = _DUMMY_F_R - _DUMMY_F_Q
 
-    _DUMMY_P_IN = 1e-16
     _DUMMY_G = 50e6
     _DUMMY_KAPPA_R = 0.2e6
 
@@ -556,9 +563,6 @@ class SaturationSpectroscopy(ProtocolOperation):
     _DUMMY_T2 = 50e-6
     _DUMMY_GAMMA_1 = 1 / _DUMMY_T1
     _DUMMY_GAMMA_2 = 1 / (np.pi * _DUMMY_T2)
-
-    _DUMMY_OMEGA = 2 * (_DUMMY_G / _DUMMY_DELTA) * np.sqrt(_DUMMY_KAPPA_R * _DUMMY_P_IN / (h * _DUMMY_F_Q))
-    _DUMMY_GAMMA_Q = np.sqrt( (1 / _DUMMY_T2) ** 2 + ((2 * np.pi * _DUMMY_OMEGA) ** 2 * _DUMMY_T1 / _DUMMY_T2) ) / np.pi # blais eq 127
 
     _DUMMY_NOISE_AMP = 0.05
     _DUMMY_ANGLE = np.pi / 4
@@ -676,10 +680,15 @@ class SaturationSpectroscopy(ProtocolOperation):
 
         frequencies = np.linspace(start_f, end_f, num_steps)
 
+        power_dbm = gain_to_dbm(self.drive_gain())
+        power_w = 1e-3 * 10 ** (power_dbm / 10)
+        f_rabi = 2 * (self._DUMMY_G / self._DUMMY_DELTA) * np.sqrt(
+            self._DUMMY_KAPPA_R * power_w / (h * self._DUMMY_F_Q)
+        )
         generator = SyntheticSatSpecData(
             fq=self._DUMMY_F_Q,
             delta_fr=self._DUMMY_DELTA,
-            f_rabi=self._DUMMY_OMEGA,
+            f_rabi=f_rabi,
             gamma1=self._DUMMY_GAMMA_1,
             gamma2=self._DUMMY_GAMMA_2,
             angle=self._DUMMY_ANGLE,
