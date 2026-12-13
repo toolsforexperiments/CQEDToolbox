@@ -622,7 +622,6 @@ class ResonatorSpectroscopy(ProtocolOperation):
         self.snr = None
         self.fit_result = None
         self.fit_problem = None
-        self.improvements = None
 
     def _measure_qick(self) -> Path:
         logger.info("Starting qick resonator spectroscopy measurement")
