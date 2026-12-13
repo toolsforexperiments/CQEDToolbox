@@ -970,10 +970,12 @@ class QubitFrequency(ProtocolParameterBase):
     description: str = field(default="Frequency of the qubit", init=False)
 
     def _dummy_getter(self):
-        return self.params.qubit.f()
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.freq")()
 
     def _dummy_setter(self, value):
-        return self.params.qubit.f(value)
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.freq")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()

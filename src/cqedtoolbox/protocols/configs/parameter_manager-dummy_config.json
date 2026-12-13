@@ -339,7 +339,7 @@
     "unit": "",
     "value": 100
   },
-  "parameter_manager.qubit.f": {
+  "parameter_manager.q01.freq": {
     "unit": "Hz",
     "value": 5000000000.0
   },
