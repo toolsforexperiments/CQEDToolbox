@@ -621,7 +621,6 @@ class ResonatorSpectroscopy(ProtocolOperation):
         self.snr = None
         self.fit_result = None
         self.fit_problem = None
-        self.improvements = None
 
     def _build_sweep_qick(self):
         """QICK resonator frequency sweep program. Returns the sweep without running or saving it (see ``sweep``)."""
