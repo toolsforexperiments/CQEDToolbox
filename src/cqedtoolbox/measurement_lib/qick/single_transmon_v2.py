@@ -14,7 +14,7 @@ For an example file using these functions, refer to
 
 logger = logging.getLogger(__name__)
 
-def get_pi_pulse_shape(shape):
+def get_pi_pulse_shape(shape: str | None = None):
     """Return the configured pi-pulse shape, stripped and lower-cased.
 
     The shape comes from ``{qubit}.pulses.pi.pulse_shape`` in the parameter manager
