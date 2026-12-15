@@ -13,6 +13,7 @@ For an example file using these functions, refer to
 '''
 
 logger = logging.getLogger(__name__)
+
 def get_pi_pulse_shape(shape):
     """Return the configured pi-pulse shape, stripped and lower-cased.
 
