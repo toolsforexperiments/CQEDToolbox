@@ -8,7 +8,7 @@ import logging
 from dataclasses import dataclass, field
 from labcore.protocols.base import ProtocolParameterBase
 from instrumentserver.helpers import nestedAttributeFromString
-from cqedtoolbox.measurement_lib.qick.pulse_shapes import normalize_pi_pulse_shape
+from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import get_pi_pulse_shape
 
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ def _qick_pi_pulse_shape(params) -> tuple[str, str]:
         )()
     except AttributeError:
         shape = None
-    return active_qubit, normalize_pi_pulse_shape(shape)
+    return active_qubit, get_pi_pulse_shape({"q_pi_pulse_shape": shape})
 
 
 def _qick_pi_parameter(params, gaussian: str, flattop: str):

@@ -3,7 +3,6 @@ import logging
 from qick.asm_v2 import AveragerProgramV2
 from cqedtoolbox.instruments.qick.qick_sweep_v2 import QickBoardSweep, ComplexQICKData, PulseVariable, TimeVariable
 from labcore.measurement import independent
-from cqedtoolbox.measurement_lib.qick.pulse_shapes import normalize_pi_pulse_shape
 
 '''
 This format assumes some standard nomenclature that one must follow while using the QICK program.
@@ -15,6 +14,9 @@ For an example file using these functions, refer to
 
 logger = logging.getLogger(__name__)
 
+PI_PULSE_SHAPES = ("gaussian", "flattop")
+
+
 def get_pi_pulse_shape(cfg):
     """Return the configured pi-pulse shape, 'gaussian' or 'flattop'.
 
@@ -23,7 +25,17 @@ def get_pi_pulse_shape(cfg):
 
     :raises ValueError: If the shape is not set or is not a known shape.
     """
-    return normalize_pi_pulse_shape(cfg.get("q_pi_pulse_shape"))
+    shape = cfg.get("q_pi_pulse_shape")
+    if shape is None:
+        raise ValueError(
+            f"pulses.pi.pulse_shape is not set; expected one of {PI_PULSE_SHAPES}."
+        )
+    shape = str(shape).strip().lower()
+    if shape not in PI_PULSE_SHAPES:
+        raise ValueError(
+            f"Unknown pi pulse shape {shape!r}; expected one of {PI_PULSE_SHAPES}."
+        )
+    return shape
 
 
 def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gain=True,
