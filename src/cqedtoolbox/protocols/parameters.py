@@ -17,8 +17,7 @@ logger = logging.getLogger(__name__)
 def _qick_pi_pulse_shape(params) -> tuple[str, str]:
     """Return the active qubit and its selected QICK pi-pulse shape.
 
-    A missing shape falls back to the default silently; the warning is logged
-    once per program build in ``single_transmon_v2.get_pi_pulse_shape``.
+    :raises ValueError: If the shape is not set or is not a known shape.
     """
     active_qubit = nestedAttributeFromString(params, "active.qubit")()
     try:

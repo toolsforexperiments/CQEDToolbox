@@ -279,6 +279,10 @@
     "unit": "",
     "value": 300
   },
+  "parameter_manager.q01.scripts.pi_spec.pulse_factor": {
+    "unit": "",
+    "value": 10
+  },
   "parameter_manager.q01.scripts.power_rabi.end_g": {
     "unit": "",
     "value": 2.0

@@ -8,8 +8,8 @@ from labcore.protocols.base import PlatformTypes
 
 from cqedtoolbox.measurement_lib.qick import single_transmon_v2
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import (
-    PI_SPEC_PULSE_FACTOR,
     add_pi_envelope,
+    get_pi_pulse_shape,
 )
 from cqedtoolbox.protocols.operations.single_qubit import pi_spec
 
@@ -30,6 +30,7 @@ def make_operation():
     operation.name = "PiSpectroscopy"
     operation.qubit_gain = MutableParameter(0.2)
     operation.pi_length = MutableParameter(0.1)
+    operation.pulse_factor = MutableParameter(10)
     return operation
 
 
@@ -198,6 +199,47 @@ def test_length_scale_must_be_positive(length_scale):
         )
 
 
+def test_missing_pulse_shape_raises():
+    with pytest.raises(ValueError, match="pulse_shape is not set"):
+        get_pi_pulse_shape({})
+
+
+def _pi_spec_initialize():
+    # QickBoardSweep replaces the class with a sweep factory; the program class
+    # is held in that factory's closure.
+    program_cls = next(
+        cell.cell_contents for cell in single_transmon_v2.PiSpecProgram.__closure__
+        if isinstance(cell.cell_contents, type)
+        and hasattr(cell.cell_contents, "_initialize")
+    )
+    return program_cls._initialize
+
+
+class FakePiSpecProgram:
+    cfg = {"pi_spec_freq_steps": 3}
+
+    def declare_gen(self, **kwargs):
+        pass
+
+    def declare_readout(self, **kwargs):
+        pass
+
+    def add_loop(self, *args):
+        pass
+
+
+PI_SPEC_BASE_CFG = {"ro_adc_ch": 0, "ro_dac_ch": 1, "q_dac_ch": 2, "q_nqz": 1, "ro_nqz": 1,
+                    "ro_len": 1.0}
+
+
+def test_pi_spec_program_requires_pulse_factor(monkeypatch):
+    monkeypatch.setattr(single_transmon_v2, "add_pi_envelope",
+                        lambda *a, **k: pytest.fail("add_pi_envelope should not be called"))
+
+    with pytest.raises(ValueError, match="pi_spec_pulse_factor"):
+        _pi_spec_initialize()(FakePiSpecProgram(), dict(PI_SPEC_BASE_CFG))
+
+
 def test_pi_spec_program_passes_pulse_factor(monkeypatch):
     calls = []
 
@@ -207,33 +249,13 @@ def test_pi_spec_program_passes_pulse_factor(monkeypatch):
 
     monkeypatch.setattr(single_transmon_v2, "add_pi_envelope", fake_add_pi_envelope)
 
-    class FakeProgram:
-        cfg = {"pi_spec_freq_steps": 3}
-
-        def declare_gen(self, **kwargs):
-            pass
-
-        def declare_readout(self, **kwargs):
-            pass
-
-        def add_loop(self, *args):
-            pass
-
-    cfg = {"ro_adc_ch": 0, "ro_dac_ch": 1, "q_dac_ch": 2, "q_nqz": 1, "ro_nqz": 1, "ro_len": 1.0}
-    # QickBoardSweep replaces the class with a sweep factory; the program class
-    # is held in that factory's closure.
-    program_cls = next(
-        cell.cell_contents for cell in single_transmon_v2.PiSpecProgram.__closure__
-        if isinstance(cell.cell_contents, type)
-        and hasattr(cell.cell_contents, "_initialize")
-    )
-    initialize = program_cls._initialize
+    cfg = {**PI_SPEC_BASE_CFG, "pi_spec_pulse_factor": 7}
 
     with pytest.raises(RuntimeError, match="stop after envelope"):
-        initialize(FakeProgram(), cfg)
+        _pi_spec_initialize()(FakePiSpecProgram(), cfg)
 
     assert calls == [{"prefix": "pi_spec", "label": "Pi spectroscopy",
-                      "length_scale": PI_SPEC_PULSE_FACTOR}]
+                      "length_scale": 7}]
 
 
 @pytest.mark.parametrize(
@@ -253,4 +275,18 @@ def test_report_describes_scaled_drive_pulse(platform, expected):
         assert text == ""
     else:
         assert expected in text
-        assert f"×{PI_SPEC_PULSE_FACTOR}" in text
+        assert "×10" in text
+
+
+@pytest.mark.parametrize(
+    ("platform", "expected"),
+    [(PlatformTypes.QICK, 12), (PlatformTypes.DUMMY, 12), (PlatformTypes.OPX, None)],
+)
+def test_pulse_factor_parameter_reads_qubit_pi_spec_script(monkeypatch, platform, expected):
+    store = {"active.qubit": MutableParameter("q01"),
+             "q01.scripts.pi_spec.pulse_factor": MutableParameter(12)}
+    monkeypatch.setattr(pi_spec, "nestedAttributeFromString", lambda params, path: store[path])
+
+    param = pi_spec.PiSpecPulseFactor(params=None, platform_type=platform)
+
+    assert param() == expected

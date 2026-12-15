@@ -3,7 +3,7 @@ import logging
 from qick.asm_v2 import AveragerProgramV2
 from cqedtoolbox.instruments.qick.qick_sweep_v2 import QickBoardSweep, ComplexQICKData, PulseVariable, TimeVariable
 from labcore.measurement import independent
-from cqedtoolbox.measurement_lib.qick.pulse_shapes import DEFAULT_PI_PULSE_SHAPE, normalize_pi_pulse_shape
+from cqedtoolbox.measurement_lib.qick.pulse_shapes import normalize_pi_pulse_shape
 
 '''
 This format assumes some standard nomenclature that one must follow while using the QICK program.
@@ -15,25 +15,15 @@ For an example file using these functions, refer to
 
 logger = logging.getLogger(__name__)
 
-# Pi spectroscopy plays a longer, weaker version of the calibrated pi pulse
-# (lower power broadening, approx. same nominal area). See PiSpecProgram.
-PI_SPEC_PULSE_FACTOR = 10
-
-
 def get_pi_pulse_shape(cfg):
     """Return the configured pi-pulse shape, 'gaussian' or 'flattop'.
 
     Read from ``cfg['q_pi_pulse_shape']`` (``{qubit}.pulses.pi.pulse_shape`` in the
-    parameter manager). Falls back to ``DEFAULT_PI_PULSE_SHAPE`` with a warning when
-    unset. This is the only place that warns about a missing shape; the protocol
-    parameters fall back silently.
+    parameter manager).
+
+    :raises ValueError: If the shape is not set or is not a known shape.
     """
-    shape = cfg.get("q_pi_pulse_shape")
-    if shape is None:
-        logger.warning(
-            "pulses.pi.pulse_shape is not set; defaulting to %r.", DEFAULT_PI_PULSE_SHAPE
-        )
-    return normalize_pi_pulse_shape(shape)
+    return normalize_pi_pulse_shape(cfg.get("q_pi_pulse_shape"))
 
 
 def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gain=True,
@@ -537,6 +527,10 @@ class AmplitudeRabiProgram(AveragerProgramV2):
 class PiSpecProgram(AveragerProgramV2):
     '''
     Runs pi-pulse spectroscopy to determine the qubit frequency.
+
+    Plays a longer, weaker version of the calibrated pi pulse (lower power
+    broadening, approx. same nominal area): the pulse length is multiplied by
+    ``cfg['pi_spec_pulse_factor']`` and the gain divided by it.
     '''
     def _initialize(self, cfg):
         ro_adc_ch = cfg['ro_adc_ch']
@@ -549,9 +543,12 @@ class PiSpecProgram(AveragerProgramV2):
 
         # Pump pulse definition
         self.add_loop("pi_spec_freqs_loop", self.cfg["pi_spec_freq_steps"])
+        pulse_factor = cfg.get("pi_spec_pulse_factor")
+        if pulse_factor is None:
+            raise ValueError("Pi spectroscopy requires pi_spec_pulse_factor.")
         pi_kwargs, pi_gain = add_pi_envelope(
             self, cfg, q_dac_ch, prefix="pi_spec", label="Pi spectroscopy",
-            length_scale=PI_SPEC_PULSE_FACTOR,
+            length_scale=pulse_factor,
         )
         self.add_pulse(ch=q_dac_ch, name="pi_pulse",
                        **pi_kwargs,

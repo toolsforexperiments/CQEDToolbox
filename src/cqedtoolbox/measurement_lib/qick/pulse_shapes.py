@@ -5,22 +5,22 @@ without QICK installed (e.g. OPX setups that use ``protocols.parameters``).
 """
 
 PI_PULSE_SHAPES = ("gaussian", "flattop")
-DEFAULT_PI_PULSE_SHAPE = "flattop"
 
 
 def normalize_pi_pulse_shape(shape) -> str:
     """Return the pi-pulse shape as one of ``PI_PULSE_SHAPES``.
 
-    ``None`` (shape not set) returns ``DEFAULT_PI_PULSE_SHAPE``. Other values are
-    stripped and lower-cased before validation. Callers decide whether to warn
-    about a missing shape.
+    The shape is stripped and lower-cased before validation. There is no default:
+    the shape must be set in the parameter manager (``{qubit}.pulses.pi.pulse_shape``).
 
     :param shape: The configured shape, or None if it is not set.
     :return: 'gaussian' or 'flattop'.
-    :raises ValueError: If ``shape`` is not one of ``PI_PULSE_SHAPES``.
+    :raises ValueError: If ``shape`` is None or not one of ``PI_PULSE_SHAPES``.
     """
     if shape is None:
-        return DEFAULT_PI_PULSE_SHAPE
+        raise ValueError(
+            f"pulses.pi.pulse_shape is not set; expected one of {PI_PULSE_SHAPES}."
+        )
     shape = str(shape).strip().lower()
     if shape not in PI_PULSE_SHAPES:
         raise ValueError(

@@ -52,7 +52,18 @@ def make_qick_parameter(cls, params):
     return cls(params, platform_type=PlatformTypes.QICK)
 
 
-def test_missing_shape_defaults_to_flattop(qick_params):
+def test_missing_shape_raises(qick_params):
+    gain = make_qick_parameter(parameters.QubitGain, qick_params)
+    length = make_qick_parameter(parameters.PiLength, qick_params)
+
+    with pytest.raises(ValueError, match="pulse_shape is not set"):
+        gain()
+    with pytest.raises(ValueError, match="pulse_shape is not set"):
+        length(0.12)
+
+
+def test_flattop_shape_routes_to_flattop_parameters(qick_params):
+    qick_params["q01"]["pulses"]["pi"]["pulse_shape"] = ScalarParameter("flattop")
     gain = make_qick_parameter(parameters.QubitGain, qick_params)
     length = make_qick_parameter(parameters.PiLength, qick_params)
 
