@@ -26,7 +26,7 @@ def _qick_pi_pulse_shape(params) -> tuple[str, str]:
         )()
     except AttributeError:
         shape = None
-    return active_qubit, get_pi_pulse_shape({"q_pi_pulse_shape": shape})
+    return active_qubit, get_pi_pulse_shape(shape)
 
 
 def _qick_pi_parameter(params, gaussian: str, flattop: str):

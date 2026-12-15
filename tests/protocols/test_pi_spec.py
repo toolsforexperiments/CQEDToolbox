@@ -201,7 +201,7 @@ def test_length_scale_must_be_positive(length_scale):
 
 def test_missing_pulse_shape_raises():
     with pytest.raises(ValueError, match="pulse_shape is not set"):
-        get_pi_pulse_shape({})
+        get_pi_pulse_shape(None)
 
 
 def _pi_spec_initialize():
