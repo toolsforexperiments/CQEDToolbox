@@ -8,17 +8,16 @@ import logging
 from dataclasses import dataclass, field
 from labcore.protocols.base import ProtocolParameterBase
 from instrumentserver.helpers import nestedAttributeFromString
-from cqedtoolbox.measurement_lib.qick.pulse_shapes import normalize_pi_pulse_shape
+from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import get_pi_pulse_shape
 
 
 logger = logging.getLogger(__name__)
 
 
-def _qick_pi_pulse_shape(params) -> tuple[str, str]:
-    """Return the active qubit and its selected QICK pi-pulse shape.
+def _qick_pi_parameter(params, gaussian: str, flattop: str):
+    """Return the shape-specific parameter for the active QICK pi pulse.
 
-    A missing shape falls back to the default silently; the warning is logged
-    once per program build in ``single_transmon_v2.get_pi_pulse_shape``.
+    :raises ValueError: If the shape is not set or is not 'gaussian' or 'flattop'.
     """
     active_qubit = nestedAttributeFromString(params, "active.qubit")()
     try:
@@ -27,13 +26,14 @@ def _qick_pi_pulse_shape(params) -> tuple[str, str]:
         )()
     except AttributeError:
         shape = None
-    return active_qubit, normalize_pi_pulse_shape(shape)
+    shape = get_pi_pulse_shape(shape)
 
-
-def _qick_pi_parameter(params, gaussian: str, flattop: str):
-    """Return the shape-specific parameter for the active QICK pi pulse."""
-    active_qubit, shape = _qick_pi_pulse_shape(params)
-    name = gaussian if shape == "gaussian" else flattop
+    if shape == "gaussian":
+        name = gaussian
+    elif shape == "flattop":
+        name = flattop
+    else:
+        raise ValueError(f"Unknown pi pulse shape {shape!r}; expected 'gaussian' or 'flattop'.")
     return nestedAttributeFromString(params, f"{active_qubit}.pulses.pi.{name}")
 
 
@@ -260,10 +260,12 @@ class PiLength(ProtocolParameterBase):
     # the exact pulse length.
 
     def _dummy_getter(self):
-        raise NotImplementedError
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")()
 
     def _dummy_setter(self, value):
-        raise NotImplementedError
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")(value)
 
     def _qick_getter(self):
         return _qick_pi_parameter(

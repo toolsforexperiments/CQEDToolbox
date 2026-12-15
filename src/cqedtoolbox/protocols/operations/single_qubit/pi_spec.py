@@ -31,7 +31,9 @@ from cqedtoolbox.protocols.parameters import (
     opx_check_qubit_window,
 )
 from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pi_spec
-from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PiSpecProgram, PI_SPEC_PULSE_FACTOR
+from instrumentserver.helpers import nestedAttributeFromString
+
+from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PiSpecProgram
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
 
@@ -134,6 +136,36 @@ class PiSpecMaxAveragingIncreases(CorrectionParameter):
         self.params.corrections.pi_spec.max_averaging_increases(value)
 
 
+@dataclass
+class PiSpecPulseFactor(CorrectionParameter):
+    name: str = field(default="pi_spec_pulse_factor", init=False)
+    description: str = field(default="Factor by which the pi pulse is stretched in length "
+                                     "(and its gain divided) for pi spectroscopy", init=False)
+
+    def _qick_getter(self):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")()
+
+    def _qick_setter(self, value):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")(value)
+
+    def _dummy_getter(self):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")()
+
+    def _dummy_setter(self, value):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")(value)
+
+    # OPX pi spectroscopy does not scale the pi pulse; the factor is unused there.
+    def _opx_getter(self):
+        return None
+
+    def _opx_setter(self, value):
+        raise NotImplementedError("pi_spec_pulse_factor is not used on the OPX platform.")
+
+
 class IncreaseAveragingCorrection(Correction):
     name = "increase_averaging"
     description = "Multiply repetitions by a factor to improve SNR"
@@ -221,6 +253,7 @@ class PiSpectroscopy(ProtocolOperation):
             max_fit_param_error=PiSpecMaxFitParamError(params),
             averaging_factor=PiSpecAveragingFactor(params),
             max_averaging_increases=PiSpecMaxAveragingIncreases(params),
+            pulse_factor=PiSpecPulseFactor(params),
         )
 
         self._increase_averaging = IncreaseAveragingCorrection(
@@ -353,13 +386,13 @@ class PiSpectroscopy(ProtocolOperation):
         """Describe the spectroscopy drive actually played, if it differs from the pi pulse.
 
         On QICK, PiSpecProgram plays the calibrated pi pulse stretched by
-        PI_SPEC_PULSE_FACTOR (sigma / plateau length) with the gain divided by the
+        the ``pulse_factor`` correction parameter (sigma / plateau length) with the gain divided by the
         same factor. The registered ``qubit_gain`` / ``pi_length`` inputs keep the
         calibrated (unscaled) values, so report the scaled ones here.
         """
         if self.platform_type != PlatformTypes.QICK:
             return ""
-        factor = PI_SPEC_PULSE_FACTOR
+        factor = self.pulse_factor()
         return (f"Drive pulse: calibrated pi pulse scaled ×{factor} in length, ÷{factor} in gain "
                 f"(pi_length {self.pi_length()} → {self.pi_length() * factor}, "
                 f"qubit_gain {self.qubit_gain()} → {self.qubit_gain() / factor})\n")
