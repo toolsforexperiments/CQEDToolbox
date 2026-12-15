@@ -316,12 +316,12 @@ class ShrinkGainRangeCorrection(Correction):
 
 @dataclass
 class SyntheticPowerRabiData:
-    pi_amp: float
+    pi_gain: float
     noise_amp: float
     repetitions: int
 
     def generate(self, gains: float) -> np.complex128:
-        signal = (np.cos(2 * np.pi * gains / (2 * self.pi_amp)) + 2) - 1j * (np.cos(2 * np.pi * gains / (2 * self.pi_amp)) + 2)
+        signal = (np.cos(2 * np.pi * gains / (2 * self.pi_gain)) + 2) - 1j * (np.cos(2 * np.pi * gains / (2 * self.pi_gain)) + 2)
         noise_amp = self.noise_amp / np.sqrt(self.repetitions)
         noise = noise_amp * (np.random.randn() + 1j * np.random.randn())
         return signal + noise
@@ -340,7 +340,7 @@ class PowerRabi(ProtocolOperation):
     # covariance is singular, and all stderrs come back None.
     _OFFSET_SNAP_REL = 1e-4
 
-    _SIM_PI_AMP = 0.5
+    _SIM_PI_GAIN = 0.5
     _SIM_NOISE_AMP = 0.5
 
     def __init__(self, params):
@@ -444,7 +444,7 @@ class PowerRabi(ProtocolOperation):
         logger.info("Starting dummy power rabi measurement")
         gains = np.linspace(self.start_gain(), self.end_gain(), int(self.steps_gain()))
         generator = SyntheticPowerRabiData(
-            pi_amp = self._SIM_PI_AMP,
+            pi_gain = self._SIM_PI_GAIN,
             noise_amp = self._SIM_NOISE_AMP,
             repetitions = int(self.repetitions())
         )

@@ -37,7 +37,7 @@ def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gai
     from cfg keys built from ``key_prefix``:
 
     * gaussian: ``{key_prefix}_gaussian_sigma``, ``{key_prefix}_gaussian_nsigma``,
-      ``{key_prefix}_gaussian_amp``
+      ``{key_prefix}_gaussian_gain``
     * flattop: ``{key_prefix}_flattop_ramp``, ``{key_prefix}_flattop_length``,
       ``{key_prefix}_flattop_gain``
 
@@ -67,7 +67,7 @@ def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gai
     if shape == "gaussian":
         sigma_key = f"{key_prefix}_gaussian_sigma"
         nsigma_key = f"{key_prefix}_gaussian_nsigma"
-        gain_key = f"{key_prefix}_gaussian_amp"
+        gain_key = f"{key_prefix}_gaussian_gain"
         sigma = cfg.get(sigma_key)
         nsigma = cfg.get(nsigma_key)
         gain = cfg.get(gain_key) if require_gain else None
