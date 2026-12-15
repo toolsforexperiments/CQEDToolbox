@@ -181,6 +181,10 @@ class DecayingSineFitMixin:
         fit = ExponentiallyDecayingSine(delays, signal)
         guess = fit.guess(delays, signal)
         overrides = {}
+        # A near-zero offset guess (e.g. ~1e-16 after mean-centering) stalls lmfit: its
+        # relative finite-difference step is too small to move `of`, so the fit does not
+        # converge properly and stderrs come back None. Starting from exactly 0 avoids this.
+        # See _OFFSET_SNAP_REL.
         if abs(guess["of"]) < self._OFFSET_SNAP_REL * abs(guess["A"]):
             logger.debug(f"Snapping offset guess {guess['of']:.3g} to 0 (A guess {guess['A']:.3g})")
             overrides["of"] = 0.0
