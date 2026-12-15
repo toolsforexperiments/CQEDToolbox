@@ -212,6 +212,6 @@ def setup_protocols():
         data_location, _ = run_measurement(sweep=sweep, name=name, data_dir=DATADIR)
         return Path(data_location)
     
-    configure_protocols(Options.platform, runner=_run_measurement_runner)
+    configure_protocols(options.platform, runner=_run_measurement_runner)
 
 setup_protocols()
