@@ -144,17 +144,19 @@ class PiSpecPulseFactor(CorrectionParameter):
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")()
 
     def _qick_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
         nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")(value)
 
     def _dummy_getter(self):
-        return None
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")()
 
     def _dummy_setter(self, value):
-        raise NotImplementedError("pi_spec_pulse_factor is not used on the DUMMY platform.")
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")(value)
 
     # OPX pi spectroscopy does not scale the pi pulse; the factor is unused there.
     def _opx_getter(self):

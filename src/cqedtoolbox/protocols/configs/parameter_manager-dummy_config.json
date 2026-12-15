@@ -299,6 +299,10 @@
     "unit": "",
     "value": 0.4991246743723084
   },
+  "parameter_manager.q01.pulses.pi.len": {
+    "unit": "",
+    "value": 1200
+  },
   "parameter_manager.q01.readout.IF": {
     "unit": "Hz",
     "value": 7000004054.426136

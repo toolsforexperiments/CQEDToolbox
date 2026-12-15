@@ -267,10 +267,12 @@ class PiLength(ProtocolParameterBase):
     # the exact pulse length.
 
     def _dummy_getter(self):
-        raise NotImplementedError
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")()
 
     def _dummy_setter(self, value):
-        raise NotImplementedError
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")(value)
 
     def _qick_getter(self):
         return _qick_pi_parameter(
