@@ -572,8 +572,8 @@ class SaturationSpectroscopy(ProtocolOperation):
     _DUMMY_ANGLE = np.pi / 4
 
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         self._register_inputs(

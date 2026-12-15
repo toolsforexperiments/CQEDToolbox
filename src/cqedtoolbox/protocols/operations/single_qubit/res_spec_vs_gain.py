@@ -227,8 +227,8 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
     _SIM_N_GAIN_STEPS = 11
 
-    def __init__(self, params, geometry: ResonatorGeometry | str):
-        super().__init__()
+    def __init__(self, params, geometry: ResonatorGeometry | str, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         if isinstance(geometry, str):

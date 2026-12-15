@@ -230,8 +230,8 @@ class PiSpectroscopy(ProtocolOperation):
     _SIM_AMP = 0.5
     _SIM_NOISE_AMP = 0.5
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         self._register_inputs(

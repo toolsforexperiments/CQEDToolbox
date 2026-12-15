@@ -526,8 +526,8 @@ class ResonatorSpectroscopy(ProtocolOperation):
     _SIM_PHI = 0.4
     _SIM_NOISE_AMP = 0.5
     
-    def __init__(self, params, geometry: ResonatorGeometry | str):
-        super().__init__()
+    def __init__(self, params, geometry: ResonatorGeometry | str, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         if isinstance(geometry, str):
