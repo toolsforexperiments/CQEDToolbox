@@ -31,7 +31,7 @@ from cqedtoolbox.protocols.operations.single_qubit.res_spec import (
     fit_reliability_problem,
 )
 from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
-    measure_pulse_resonator_spec_vs_readout_amp
+    build_pulse_resonator_spec_vs_readout_amp_sweep
 )
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqGainSweepProgram
@@ -330,7 +330,7 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
         neither, so restore the gain and set the delay yourself.
         """
         opx_check_readout_window(self.params)
-        return measure_pulse_resonator_spec_vs_readout_amp(return_sweep=True)
+        return build_pulse_resonator_spec_vs_readout_amp_sweep()
 
     # Shot delay for resonator spectroscopy on OPX (ns): the qubit isn't driven, so no need to wait for it
     # to relax. Same value measure_pulse_resonator_spec_vs_readout_amp uses.

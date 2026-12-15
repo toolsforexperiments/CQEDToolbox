@@ -11,9 +11,10 @@ How protocol data is saved
     * DUMMY saves with plain ``run_and_save_sweep``: data only, so dummy runs need no instrument
       clients or parameters.
 
-    OPX operations get their sweep from the ``measurement_lib/opx/advanced/qubit_tuneup.py`` helpers
-    with ``return_sweep=True``, which return before the helpers' own ``run_measurement`` call, so OPX
-    data is saved under the operation's ``name`` like every other platform.
+    OPX operations get their sweep from the ``build_*_sweep`` helpers in
+    ``measurement_lib/opx/advanced/qubit_tuneup.py``, which only build the sweep (the matching
+    ``measure_*`` functions call them and then ``run_measurement``), so OPX data is saved under the
+    operation's ``name`` like every other platform.
 
     Data goes to labcore's ``DATADIR``, which defaults to ``setup_measurements.DATADIR``
     (``os.getcwd()/data``, evaluated when ``setup_measurements`` is imported).

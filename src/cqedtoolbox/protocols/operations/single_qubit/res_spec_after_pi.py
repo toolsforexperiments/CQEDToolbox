@@ -29,7 +29,7 @@ from cqedtoolbox.protocols.parameters import (
     opx_check_readout_window,
 )
 from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
-    measure_pulse_resonator_spec_after_pi_pulse
+    build_pulse_resonator_spec_after_pi_pulse_sweep
 )
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqSweepProgram, ResProbeProgram
 
@@ -230,7 +230,7 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         does not fit the allowed IF range (read-only check).
         """
         opx_check_readout_window(self.params)
-        return measure_pulse_resonator_spec_after_pi_pulse(return_sweep=True)
+        return build_pulse_resonator_spec_after_pi_pulse_sweep()
 
     def measure(self) -> Path:
         """Measure the resonator before and after a pi pulse.

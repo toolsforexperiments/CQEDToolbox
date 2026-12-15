@@ -24,7 +24,7 @@ from cqedtoolbox.protocols.parameters import (
     SaturationSpecDriveGain,
     opx_check_qubit_window,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_qubit_ssb_spec_saturation
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_qubit_ssb_spec_saturation_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PulseProbeSpectroscopy
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -654,7 +654,7 @@ class SaturationSpectroscopy(ProtocolOperation):
         Raises if the qubit frequency window does not fit the allowed IF range (read-only check).
         """
         opx_check_qubit_window(self.params, "scripts.qubit_tuneup.saturation_spec_range")
-        return measure_qubit_ssb_spec_saturation(return_sweep=True)
+        return build_qubit_ssb_spec_saturation_sweep()
 
     def _load_data_qick(self):
         data = load_as_xr(self.data_loc)

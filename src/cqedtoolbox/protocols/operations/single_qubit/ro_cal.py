@@ -19,9 +19,8 @@ from cqedtoolbox.protocols.parameters import (
     ReadoutGain,
     ReadoutLength
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_readout_calibration
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_readout_calibration_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import SingleShotGroundProgram, SingleShotExcitedProgram
-from cqedtoolbox.protocols.parameters import nestedAttributeFromString
 
 
 logger = logging.getLogger(__name__)
@@ -105,8 +104,7 @@ class ReadoutCalibration(ProtocolOperation):
 
         Returns the sweep without running or saving it (see ``sweep``).
         """
-        qubit_name = nestedAttributeFromString(self.params, "active.qubit")()
-        return measure_readout_calibration(qubit_name=qubit_name, n_reps=int(self.repetitions()), return_sweep=True)
+        return build_readout_calibration_sweep(n_reps=int(self.repetitions()))
 
     def measure(self) -> Path:
         """Measure ground and excited single shots.

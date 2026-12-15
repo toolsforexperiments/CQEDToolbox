@@ -25,7 +25,8 @@ SCRIPT = "qubit_tuneup"
 
 #### RESONATOR TUNE UP ###########################################################################
 
-def measure_pulse_resonator_spec(return_sweep=False):
+def build_pulse_resonator_spec_sweep():
+    """Build the pulsed resonator spec sweep without running it."""
     # things we infer automatically
     qn = getp("active.qubit", None)
     roif = getp(f"{qn}.readout.IF")
@@ -35,28 +36,29 @@ def measure_pulse_resonator_spec(return_sweep=False):
     start = roif - range // 2
     stop = roif + range // 2
 
-    delay = 10_000
-
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
 
-    measurement = single_transmon.pulsed_resonator_spec(
+    return single_transmon.pulsed_resonator_spec(
         start=start,
         stop=stop,
         step=step,
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return measurement
-    single_transmon.options.repetition_delay = delay
+
+
+def measure_pulse_resonator_spec():
+    qn = getp("active.qubit", None)
+    measurement = build_pulse_resonator_spec_sweep()
+    single_transmon.options.repetition_delay = 10_000
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_pulsed_resonator_spec")
 
     return data_loc
 
 
-def measure_pulse_resonator_spec_vs_readout_amp(return_sweep=False):
+def build_pulse_resonator_spec_vs_readout_amp_sweep():
+    """Build the pulsed resonator spec vs readout amplitude sweep without running it."""
     # things we infer automatically
     qn = getp("active.qubit", None)
     roif = getp(f"{qn}.readout.IF")
@@ -66,11 +68,7 @@ def measure_pulse_resonator_spec_vs_readout_amp(return_sweep=False):
     start = roif - range // 2
     stop = roif + range // 2
 
-    delay = 10_000
-
     nreps = int(getp("opx.default_reps"))
-    batchsize = int(getp("opx.default_batch"))
-
 
     ro_amp = param_from_name(f"{qn}.readout.short.amp")
     a0 = getp(f"scripts.{SCRIPT}.resonator_spec_vs_amp_a0")
@@ -87,19 +85,21 @@ def measure_pulse_resonator_spec_vs_readout_amp(return_sweep=False):
         collector_options=dict(batchsize=nreps),
     )
 
-    sweep = sweep_parameter(ro_amp, np.linspace(a0, a1, na)) @ measurement
+    return sweep_parameter(ro_amp, np.linspace(a0, a1, na)) @ measurement
 
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return sweep
-    single_transmon.options.repetition_delay = delay
+
+def measure_pulse_resonator_spec_vs_readout_amp():
+    qn = getp("active.qubit", None)
+    sweep = build_pulse_resonator_spec_vs_readout_amp_sweep()
+    single_transmon.options.repetition_delay = 10_000
     data_loc, _ = run_measurement(
         sweep=sweep, name=f"{qn}_pulsed_resonator_spec_vs_pwr"
     )
 
     return data_loc
 
-def measure_pulse_resonator_spec_after_pi_pulse(return_sweep=False):
+def build_pulse_resonator_spec_after_pi_pulse_sweep():
+    """Build the pulsed resonator spec after pi pulse sweep without running it."""
     # things we infer automatically
     qn = getp("active.qubit", None)
     roif = getp(f"{qn}.readout.IF")
@@ -112,16 +112,18 @@ def measure_pulse_resonator_spec_after_pi_pulse(return_sweep=False):
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
 
-    measurement = single_transmon.pulsed_resonator_spec_after_pi_pulse(
+    return single_transmon.pulsed_resonator_spec_after_pi_pulse(
         start=start,
         stop=stop,
         step=step,
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return measurement
+
+
+def measure_pulse_resonator_spec_after_pi_pulse():
+    qn = getp("active.qubit", None)
+    measurement = build_pulse_resonator_spec_after_pi_pulse_sweep()
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_pulsed_resonator_spec_after_pulse")
 
     return data_loc
@@ -130,7 +132,8 @@ def measure_pulse_resonator_spec_after_pi_pulse(return_sweep=False):
 #### QUBIT TUNE UP ###########################################################################
 
 
-def measure_qubit_ssb_spec_saturation(return_sweep=False):
+def build_qubit_ssb_spec_saturation_sweep():
+    """Build the saturation spec sweep without running it."""
     qn = getp("active.qubit", None)
 
     qnif = getp(f"{qn}.IF")
@@ -143,37 +146,41 @@ def measure_qubit_ssb_spec_saturation(return_sweep=False):
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
 
-    measurement = single_transmon.qubit_ssb_spec_saturation(
+    return single_transmon.qubit_ssb_spec_saturation(
         start=start,
         stop=stop,
         step=step,
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return measurement
+
+
+def measure_qubit_ssb_spec_saturation():
+    qn = getp("active.qubit", None)
+    measurement = build_qubit_ssb_spec_saturation_sweep()
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_ssb_saturation_spec")
 
     return data_loc
 
 
-def measure_power_rabi(return_sweep=False):
+def build_power_rabi_sweep():
+    """Build the power Rabi sweep without running it."""
     da = getp(f"scripts.{SCRIPT}.rabi_step", 0.05)
     rng = getp(f"scripts.{SCRIPT}.rabi_range", 2)
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
 
-    measurement = single_transmon.qubit_power_rabi(
+    return single_transmon.qubit_power_rabi(
         start=-rng,
         stop=rng,
         step=da,
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return measurement
+
+
+def measure_power_rabi():
+    measurement = build_power_rabi_sweep()
     data_loc, _ = run_measurement(
         sweep=measurement, name=f"{single_transmon.options.qubit_element}_power_rabi"
     )
@@ -375,7 +382,8 @@ def measure_gradient_time_rabi():
     return data_loc
 
 
-def measure_pi_spec(return_sweep=False):
+def build_pi_spec_sweep():
+    """Build the pi spec sweep without running it."""
     qn = getp("active.qubit", None)
     duration = getp(f"scripts.{SCRIPT}.pispec_pulselen")
     fc = getp(f"{qn}.IF")
@@ -398,7 +406,7 @@ def measure_pi_spec(return_sweep=False):
 
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
-    measurement = single_transmon.qubit_ssb_spec_pi(
+    return single_transmon.qubit_ssb_spec_pi(
         start=int(fc - frange / 2),
         stop=int(fc + frange / 2),
         step=fstep,
@@ -408,9 +416,10 @@ def measure_pi_spec(return_sweep=False):
         collector_options=dict(batchsize=batchsize),
     )
 
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return measurement
+
+def measure_pi_spec():
+    qn = getp("active.qubit", None)
+    measurement = build_pi_spec_sweep()
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_ssb_spec_pi")
     return data_loc
 
@@ -439,7 +448,8 @@ def analyze_pi_spec(loc, update=True):
     return da
 
 
-def measure_t1(return_sweep=False):
+def build_t1_sweep():
+    """Build the T1 sweep without running it."""
     qn = getp("active.qubit", None)
     start = 16
     stop = getp(f"{qn}.T1") * 5
@@ -447,16 +457,18 @@ def measure_t1(return_sweep=False):
 
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
-    measurement = single_transmon.qubit_T1(
+    return single_transmon.qubit_T1(
         start=start,
         stop=stop,
         npts=npts,
         n_reps=nreps,
         collector_options=dict(batchsize=batchsize),
     )
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return measurement
+
+
+def measure_t1():
+    qn = getp("active.qubit", None)
+    measurement = build_t1_sweep()
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_T1")
     return data_loc
 
@@ -496,7 +508,8 @@ def analyze_t1(loc, update=True, fit_kwargs={}):
 
     return da
 
-def measure_t2(n_echos, nppp=8, return_sweep=False):
+def _t2_detuning_and_timing(n_echos):
+    """Return (detuning_MHz, max_delay, npts) for a T2 sweep with ``n_echos`` echo pulses."""
     qn = getp("active.qubit", None)
     nppp = getp(f"scripts.{SCRIPT}.t2_nppp")
     if n_echos == 0:
@@ -512,10 +525,16 @@ def measure_t2(n_echos, nppp=8, return_sweep=False):
     step = period // nppp
     npts = max_delay // step
     detuning = 1.0 / period * 1e3
+    return detuning, max_delay, npts
+
+
+def build_t2_sweep(n_echos):
+    """Build the T2 sweep (Ramsey for ``n_echos=0``, echo otherwise) without running it."""
+    detuning, max_delay, npts = _t2_detuning_and_timing(n_echos)
 
     nreps = int(getp("opx.default_reps"))
     batchsize = int(getp("opx.default_batch"))
-    measurement = single_transmon.qubit_T2(
+    return single_transmon.qubit_T2(
         start=16,
         stop=max_delay,
         npts=npts,
@@ -524,9 +543,13 @@ def measure_t2(n_echos, nppp=8, return_sweep=False):
         n_echos=n_echos,
         collector_options=dict(batchsize=batchsize),
     )
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return measurement
+
+
+def measure_t2(n_echos, nppp=8):
+    # nppp is unused: the points per period are read from scripts.qubit_tuneup.t2_nppp
+    qn = getp("active.qubit", None)
+    detuning, _, _ = _t2_detuning_and_timing(n_echos)
+    measurement = build_t2_sweep(n_echos)
     data_loc, _ = run_measurement(
         sweep=measurement, name=f"{qn}_T2-{n_echos}_Echo_{detuning:.3f}MHz_detuned"
     )
@@ -608,16 +631,17 @@ def analyze_t2e(loc, update=True, fit_kwargs={}):
 
 
 # calls readout calibration measurement
-def measure_readout_calibration(qubit_name, n_reps, return_sweep=False):
+def build_readout_calibration_sweep(n_reps):
+    """Build the readout calibration sweep without running it."""
+    return single_transmon.readout_calibration(n_reps=n_reps, collector_options=dict(batchsize=n_reps))
+
+
+def measure_readout_calibration(qubit_name, n_reps):
     """
     This calls the readout_calibration measurement.
     We pass in the qubit we want to calibrate and the number of reps we want
     """
-
-    msmt = single_transmon.readout_calibration(n_reps=n_reps, collector_options=dict(batchsize=n_reps))
-    # return_sweep=True: return the sweep without running it (used by the protocol operations)
-    if return_sweep:
-        return msmt
+    msmt = build_readout_calibration_sweep(n_reps)
     data_loc, _ = run_measurement(sweep=msmt, name=f"{qubit_name}_ROcal")
     return data_loc
 

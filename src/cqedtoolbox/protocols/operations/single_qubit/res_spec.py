@@ -23,7 +23,7 @@ from cqedtoolbox.protocols.parameters import (Repetition,
                                               ResonatorSpecSteps, ReadoutGain, ReadoutLength, StartReadoutFrequency,
                                               EndReadoutFrequency, ReadoutFrequency, nestedAttributeFromString,
                                               opx_check_readout_window)
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pulse_resonator_spec
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_pulse_resonator_spec_sweep
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqSweepProgram
 
@@ -636,7 +636,7 @@ class ResonatorSpectroscopy(ProtocolOperation):
         whatever repetition delay is set when it runs; set it yourself if you need the short delay.
         """
         opx_check_readout_window(self.params)
-        return measure_pulse_resonator_spec(return_sweep=True)
+        return build_pulse_resonator_spec_sweep()
 
     # Shot delay for resonator spectroscopy on OPX (ns): the qubit isn't driven, so no need to wait for it
     # to relax. Same value measure_pulse_resonator_spec uses.

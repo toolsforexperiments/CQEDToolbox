@@ -28,7 +28,7 @@ from cqedtoolbox.protocols.parameters import (
     T2R,
     NEchos,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_t2
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_t2_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import T2RProgram
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -322,7 +322,7 @@ class T2ROperation(DecayingSineFitMixin, ProtocolOperation):
 
     def _build_sweep_opx(self):
         """OPX T2 Ramsey sweep. Returns the sweep without running or saving it (see ``sweep``)."""
-        return measure_t2(n_echos=0, return_sweep=True)
+        return build_t2_sweep(n_echos=0)
 
     def measure(self) -> Path:
         """On QICK, run with ``n_echoes = 0`` (T2 Ramsey: no echo pulses) and restore the previous value afterwards.
