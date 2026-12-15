@@ -142,21 +142,19 @@ class PiSpecPulseFactor(CorrectionParameter):
     description: str = field(default="Factor by which the pi pulse is stretched in length "
                                      "(and its gain divided) for pi spectroscopy", init=False)
 
-    def _param(self):
+    def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
         return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")
 
-    def _qick_getter(self):
-        return self._param()()
-
     def _qick_setter(self, value):
-        self._param()(value)
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")(value)
 
     def _dummy_getter(self):
-        return self._param()()
+        return None
 
     def _dummy_setter(self, value):
-        self._param()(value)
+        raise NotImplementedError("pi_spec_pulse_factor is not used on the DUMMY platform.")
 
     # OPX pi spectroscopy does not scale the pi pulse; the factor is unused there.
     def _opx_getter(self):
