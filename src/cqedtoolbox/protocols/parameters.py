@@ -937,23 +937,23 @@ class QubitGain(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.amp")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.gain")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.amp")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.gain")(value)
 
     def _qick_getter(self):
         return _qick_pi_parameter(
             self.params,
-            gaussian="gaussian_amp",
+            gaussian="gaussian_gain",
             flattop="flattop_gain",
         )()
 
     def _qick_setter(self, value):
         return _qick_pi_parameter(
             self.params,
-            gaussian="gaussian_amp",
+            gaussian="gaussian_gain",
             flattop="flattop_gain",
         )(value)
 

@@ -65,7 +65,7 @@ class QickConfig(QBoardConfig):
             # Gaussian pi pulse (used when pulse_shape == "gaussian")
             'q_pi_gaussian_sigma': getp(params, f"{active_qubit}.pulses.pi.gaussian_sigma"),
             'q_pi_gaussian_nsigma': getp(params, f"{active_qubit}.pulses.pi.gaussian_nsigma"),
-            'q_pi_gaussian_amp': getp(params, f"{active_qubit}.pulses.pi.gaussian_amp"),
+            'q_pi_gaussian_gain': getp(params, f"{active_qubit}.pulses.pi.gaussian_gain"),
 
             # Cosine flat-top pi pulse (used when pulse_shape == "flattop")
             'q_pi_flattop_ramp': getp(params, f"{active_qubit}.pulses.pi.flattop_ramp"),

@@ -158,17 +158,14 @@ class SyntheticT2Data:
 
 
 # ---------------------------------------------------------------------------
-# Operation
+# Shared fit
 # ---------------------------------------------------------------------------
 
-class T2ROperation(ProtocolOperation):
-    """T2 Ramsey measurement.
+class DecayingSineFitMixin:
+    """Exponentially decaying sine fit shared by T2ROperation and T2EOperation.
 
-    WARNING — ``sweep`` on QICK does NOT set ``n_echoes``.
-    The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
-    ``n_echoes = 0`` (Ramsey: no echo pulses) for its run and restores the previous value afterwards; the sweep
-    returned by ``sweep`` does not. You MUST set ``n_echoes`` to 0 yourself before running it,
-    otherwise the measurement silently runs the wrong pulse sequence.
+    Fits both the data and its negation and keeps whichever fits better.
+    Sets ``self.fit_inverted``; reads ``self.platform_type`` for the x-axis label.
     """
 
     # Offset guesses smaller than this fraction of |A| are snapped to exactly 0.
@@ -177,6 +174,80 @@ class T2ROperation(ProtocolOperation):
     # step, which is then too small to change the model: `of` never moves, the
     # covariance is singular, and all stderrs come back None.
     _OFFSET_SNAP_REL = 1e-4
+
+    def _single_fit(self, delays, signal):
+        """Fit one candidate. Returns (fit_result, fit_curve, residuals, sse)."""
+        fit = ExponentiallyDecayingSine(delays, signal)
+        guess = fit.guess(delays, signal)
+        overrides = {}
+        # A near-zero offset guess (e.g. ~1e-16 after mean-centering) stalls lmfit: its
+        # relative finite-difference step is too small to move `of`, so the fit does not
+        # converge properly and stderrs come back None. Starting from exactly 0 avoids this.
+        # See _OFFSET_SNAP_REL.
+        if abs(guess["of"]) < self._OFFSET_SNAP_REL * abs(guess["A"]):
+            logger.debug(f"Snapping offset guess {guess['of']:.3g} to 0 (A guess {guess['A']:.3g})")
+            overrides["of"] = 0.0
+        fit_result = fit.run(params=overrides)
+        fit_curve = fit_result.eval()
+        residuals = signal - fit_curve
+        sse = float(np.sum(np.abs(residuals) ** 2))
+        return fit_result, fit_curve, residuals, sse
+
+    def _fit_exponentially_decaying_sine(self, delays, signal, fig_title="") -> tuple:
+        # Fit both data and -data; keep whichever agrees best with the data it was fit to.
+        signal = np.asarray(signal)
+        candidates = {}
+        errors = {}
+        for inverted, s in ((False, signal), (True, -signal)):
+            label = "-data" if inverted else "data"
+            try:
+                candidates[inverted] = (s, *self._single_fit(delays, s))
+            except Exception as e:
+                errors[inverted] = e
+                logger.warning(f"{label} fit raised an error: {e!r}")
+                continue
+            logger.info(f"{label} fit: SSE={candidates[inverted][4]:.4g}")
+
+        if not candidates:
+            raise RuntimeError(
+                f"Fit failed for both data and -data: data: {errors[False]!r}; -data: {errors[True]!r}"
+            ) from errors[False]
+
+        inverted = min(candidates, key=lambda k: candidates[k][4])
+        fit_signal, fit_result, fit_curve, residuals, _ = candidates[inverted]
+        self.fit_inverted = inverted
+
+        amp = fit_result.params["A"].value
+        noise = np.std(residuals)
+        snr = np.abs(amp / (4 * noise))
+
+        fig, ax = plt.subplots()
+        ax.set_title(fig_title + (" (inverted data)" if inverted else ""))
+        if self.platform_type == PlatformTypes.OPX:
+            ax.set_xlabel("Delay (ns)")
+        else:
+            ax.set_xlabel("Delay (μs)")
+        ax.set_ylabel("Rotated Signal (A.U)" + (" × -1" if inverted else ""))
+        ax.plot(delays, fit_signal, label="Data")
+        ax.plot(delays, fit_curve, label="Fit")
+        ax.legend()
+
+        return fit_result, residuals, snr, fig
+
+
+# ---------------------------------------------------------------------------
+# Operation
+# ---------------------------------------------------------------------------
+
+class T2ROperation(DecayingSineFitMixin, ProtocolOperation):
+    """T2 Ramsey measurement.
+
+    WARNING — ``sweep`` on QICK does NOT set ``n_echoes``.
+    The QICK program reads ``n_echoes`` from the configuration when the sweep RUNS. ``measure()`` sets
+    ``n_echoes = 0`` (Ramsey: no echo pulses) for its run and restores the previous value afterwards; the sweep
+    returned by ``sweep`` does not. You MUST set ``n_echoes`` to 0 yourself before running it,
+    otherwise the measurement silently runs the wrong pulse sequence.
+    """
 
     _SIM_T2R = 10.0
     _SIM_DETUNING = 0.05
@@ -287,61 +358,6 @@ class T2ROperation(ProtocolOperation):
         data, _ = rotate_complex_qubit_data(data)
         self.independents["delays"] = data["delay"].values
         self.dependents["signal"] = data["signal"].values
-
-    def _single_fit(self, delays, signal):
-        """Fit one candidate. Returns (fit_result, fit_curve, residuals, sse)."""
-        fit = ExponentiallyDecayingSine(delays, signal)
-        guess = fit.guess(delays, signal)
-        overrides = {}
-        if abs(guess["of"]) < self._OFFSET_SNAP_REL * abs(guess["A"]):
-            logger.debug(f"Snapping offset guess {guess['of']:.3g} to 0 (A guess {guess['A']:.3g})")
-            overrides["of"] = 0.0
-        fit_result = fit.run(params=overrides)
-        fit_curve = fit_result.eval()
-        residuals = signal - fit_curve
-        sse = float(np.sum(np.abs(residuals) ** 2))
-        return fit_result, fit_curve, residuals, sse
-
-    def _fit_exponentially_decaying_sine(self, delays, signal, fig_title="") -> tuple:
-        # Fit both data and -data; keep whichever agrees best with the data it was fit to.
-        signal = np.asarray(signal)
-        candidates = {}
-        errors = {}
-        for inverted, s in ((False, signal), (True, -signal)):
-            label = "-data" if inverted else "data"
-            try:
-                candidates[inverted] = (s, *self._single_fit(delays, s))
-            except Exception as e:
-                errors[inverted] = e
-                logger.warning(f"{label} fit raised an error: {e!r}")
-                continue
-            logger.info(f"{label} fit: SSE={candidates[inverted][4]:.4g}")
-
-        if not candidates:
-            raise RuntimeError(
-                f"Fit failed for both data and -data: data: {errors[False]!r}; -data: {errors[True]!r}"
-            ) from errors[False]
-
-        inverted = min(candidates, key=lambda k: candidates[k][4])
-        fit_signal, fit_result, fit_curve, residuals, _ = candidates[inverted]
-        self.fit_inverted = inverted
-
-        amp = fit_result.params["A"].value
-        noise = np.std(residuals)
-        snr = np.abs(amp / (4 * noise))
-
-        fig, ax = plt.subplots()
-        ax.set_title(fig_title + (" (inverted data)" if inverted else ""))
-        if self.platform_type == PlatformTypes.OPX:
-            ax.set_xlabel("Delay (ns)")
-        else:
-            ax.set_xlabel("Delay (μs)")
-        ax.set_ylabel("Rotated Signal (A.U)" + (" × -1" if inverted else ""))
-        ax.plot(delays, fit_signal, label="Data")
-        ax.plot(delays, fit_curve, label="Fit")
-        ax.legend()
-
-        return fit_result, residuals, snr, fig
 
     def _analyze_default(self):
         with DatasetAnalysis(self.data_loc, self.name) as ds:
