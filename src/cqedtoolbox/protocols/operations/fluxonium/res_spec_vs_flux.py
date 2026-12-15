@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 from typing import Dict, Any
 
 import numpy as np
@@ -14,7 +13,6 @@ from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fit import Fit
 from labcore.measurement.sweep import sweep_parameter
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.record import record_as, independent, dependent
 
 from labcore.protocols.base import ProtocolOperation, OperationStatus
@@ -387,15 +385,14 @@ class ResonatorSpectroscopyVsFlux(ProtocolOperation):
         self.zero_slope = None
 
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self):
         """
-        Generate fake double-hanger res_spec-vs-flux data.
+        Build (without running or saving) the sweep that generates fake double-hanger res_spec-vs-flux data.
         Uses theoretical fr_g(flux) and fr_e(flux) to build a synthetic
         3D S21[flux, repetition, freq] map, with additive complex Gaussian noise.
         The interface matches _measure_quick: same inputs, same ddh5 layout, and measure the faked qubit with given scanned ranges.
         """
 
-        logger.info("Starting dummy resonator spectroscopy vs flux (simulated fake data)")
         n_rep = self.repetitions()
         n_flux = self.flux_steps()
         n_freq = self.steps()
@@ -427,16 +424,12 @@ class ResonatorSpectroscopyVsFlux(ProtocolOperation):
             return signals
         freq_grid = np.broadcast_to(freq[None, :], (n_flux, n_freq))
         flux_gird = np.broadcast_to(flux_vals[:, None], (n_flux, n_freq))
-        sweep = (
+        return (
             sweep_parameter("rep", range(n_rep))
             @ record_as(lambda:flux_gird, independent("current"))
             @ record_as(lambda: freq_grid, independent("frequency"))
             @ record_as(_dummy_double_hanger_signal, dependent("signal"))
         )
-        loc, data = run_and_save_sweep(sweep, './data', self.name)
-        logger.info(f"Dummy measurement complete, data saved to {loc}")
-        return loc
-
 
     def _load_data_dummy(self):
         path = self.data_loc / "data.ddh5"

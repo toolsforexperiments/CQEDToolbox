@@ -1,36 +1,31 @@
 """
-TODO: Save measurement metadata for QICK and DUMMY protocol runs.
-    Current state:
-    * QICK and DUMMY operations save with ``run_and_save_sweep(sweep, "data", self.name)``.
-      This writes only the data: no parameter snapshot, no instrument snapshots,
-      no python environment, no git commit hash.
-    * OPX operations go through ``measurement_lib/opx/advanced/qubit_tuneup.py``, which calls
-      ``setup_measurements.run_measurement``. That wrapper adds all of the metadata above
-      (``parameters``, one snapshot per instrument client, ``python_environment``,
-      ``current_commit``, ``save_action_kwargs=True``) and then calls ``run_and_save_sweep``.
-      Those helpers also use their own hardcoded names (e.g. ``f"{qn}_power_rabi"``), so
-      the ``name=`` constructor argument doesn't apply to OPX data yet.
-    So the same protocol produces data with different metadata (and naming) depending on the
-    platform.
+How protocol data is saved
+    Every operation's ``measure()`` (from labcore's ``ProtocolOperation``) runs ``self.sweep`` through
+    labcore's protocol runner. Importing ``cqedtoolbox.protocols`` does not set that runner;
+    ``cqedtoolbox.setup_measurements`` does, in ``setup_protocols()``, which runs when
+    ``setup_measurements`` is first imported. It calls labcore's ``configure_protocols`` with
+    ``options.platform``, a runner that saves with ``setup_measurements.run_measurement``, and
+    ``setup_measurements.DATADIR`` as the data folder.
 
-    Why ``run_measurement`` can't just be swapped in for QICK/DUMMY:
-    * It raises unless the globals ``setup_measurements.options.instrument_clients`` and
-      ``options.parameters`` are set. Protocol operations don't use those globals: they get
-      ``params`` passed to their constructor, so a protocol can run fine and then crash at
-      save time.
-    * It auto-commits: ``commit_changes_in_repo(Path.cwd())`` runs ``git add -A`` and commits
-      everything in the working directory if it is a git repo. Doing that on every protocol
-      step (and every retry) is a real side effect that needs a decision first.
-    * It saves to ``setup_measurements.DATADIR``, which is ``os.getcwd()/data`` evaluated at
-      import time, while QICK/DUMMY use ``"data"`` relative to the cwd at run time. These only
-      agree if the cwd doesn't change between import and measurement.
+    * On every platform (QICK, OPX and DUMMY) data is saved with ``run_measurement``, which adds the
+      parameter snapshot (``options.parameters``), one snapshot per instrument client,
+      ``python_environment``, ``current_commit`` and ``save_action_kwargs=True``. It raises before the
+      sweep runs if ``options.instrument_clients`` or ``options.parameters`` is not set.
+    * To change the platform after ``setup_measurements`` is imported, call labcore's
+      ``configure_protocols(platform)``; the runner and data folder set by ``setup_protocols()`` stay.
 
-    Possible approach: keep ``run_and_save_sweep`` as the single saving call, and pass the
-    metadata to it as ``extra_saving_items`` built from what the operation already has:
-    ``parameters=self.params.toParamDict``, ``python_environment=get_environment_packages()``,
-    instrument snapshots only when clients are configured (warn instead of raise otherwise),
-    and the git hash without committing (or behind an explicit opt-in). ``run_measurement``
-    could then be rebuilt on the same helper so both paths save the same metadata.
+    OPX operations get their sweep from the ``build_*_sweep`` helpers in
+    ``measurement_lib/opx/advanced/qubit_tuneup.py``, which only build the sweep (the matching
+    ``measure_*`` functions call them and then ``run_measurement``), so OPX data is saved under the
+    operation's ``name`` like every other platform.
+
+    Data goes to ``setup_measurements.DATADIR`` (``os.getcwd()/data``, evaluated when
+    ``setup_measurements`` is imported); ``run_measurement`` always saves there.
+
+TODO: Open issues with saving
+    * The saved parameter snapshot comes from the global ``options.parameters``, not from the
+      ``params`` the operation was built with; nothing checks that they are the same.
+    * The data folder is fixed by the cwd at import time, not at measurement time.
 """
 from enum import Enum
 
