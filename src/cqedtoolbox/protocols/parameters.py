@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 def _qick_pi_pulse_shape(params) -> tuple[str, str]:
     """Return the active qubit and its selected QICK pi-pulse shape.
 
-    :raises ValueError: If the shape is not set or is not a known shape.
+    :raises ValueError: If the shape is not set.
     """
     active_qubit = nestedAttributeFromString(params, "active.qubit")()
     try:
@@ -30,9 +30,17 @@ def _qick_pi_pulse_shape(params) -> tuple[str, str]:
 
 
 def _qick_pi_parameter(params, gaussian: str, flattop: str):
-    """Return the shape-specific parameter for the active QICK pi pulse."""
+    """Return the shape-specific parameter for the active QICK pi pulse.
+
+    :raises ValueError: If the shape is not set or is not 'gaussian' or 'flattop'.
+    """
     active_qubit, shape = _qick_pi_pulse_shape(params)
-    name = gaussian if shape == "gaussian" else flattop
+    if shape == "gaussian":
+        name = gaussian
+    elif shape == "flattop":
+        name = flattop
+    else:
+        raise ValueError(f"Unknown pi pulse shape {shape!r}; expected 'gaussian' or 'flattop'.")
     return nestedAttributeFromString(params, f"{active_qubit}.pulses.pi.{name}")
 
 

@@ -13,30 +13,19 @@ For an example file using these functions, refer to
 '''
 
 logger = logging.getLogger(__name__)
-
-PI_PULSE_SHAPES = ("gaussian", "flattop")
-
-
 def get_pi_pulse_shape(shape):
-    """Validate the configured pi-pulse shape and return it as 'gaussian' or 'flattop'.
+    """Return the configured pi-pulse shape, stripped and lower-cased.
 
     The shape comes from ``{qubit}.pulses.pi.pulse_shape`` in the parameter manager
-    (``cfg['q_pi_pulse_shape']`` in the QICK programs). It is stripped and
-    lower-cased before validation.
+    (``cfg['q_pi_pulse_shape']`` in the QICK programs). Callers branch explicitly on
+    'gaussian' / 'flattop' and raise for anything else.
 
     :param shape: The configured shape, or None if it is not set.
-    :raises ValueError: If the shape is not set or is not a known shape.
+    :raises ValueError: If the shape is not set.
     """
     if shape is None:
-        raise ValueError(
-            f"pulses.pi.pulse_shape is not set; expected one of {PI_PULSE_SHAPES}."
-        )
-    shape = str(shape).strip().lower()
-    if shape not in PI_PULSE_SHAPES:
-        raise ValueError(
-            f"Unknown pi pulse shape {shape!r}; expected one of {PI_PULSE_SHAPES}."
-        )
-    return shape
+        raise ValueError("pulses.pi.pulse_shape is not set; expected 'gaussian' or 'flattop'.")
+    return str(shape).strip().lower()
 
 
 def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gain=True,
@@ -74,20 +63,30 @@ def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gai
     if length_scale <= 0:
         raise ValueError(f"{label}: length_scale must be positive, got {length_scale}.")
 
-    def read_settings(names, gain_name):
-        """Return the shape's settings and the (scaled) gain, raising if any are missing."""
-        keys = [f"{key_prefix}_{name}" for name in names]
-        gain_key = f"{key_prefix}_{gain_name}"
-        missing = [k for k in keys + ([gain_key] if require_gain else []) if cfg.get(k) is None]
-        if missing:
-            raise ValueError(f"{label} ({shape} pi pulse) requires {', '.join(missing)}.")
-        gain = cfg[gain_key] / length_scale if require_gain else None
-        gain_str = f"gain={gain}" if require_gain else "gain=swept"
-        return [cfg[k] for k in keys], gain, gain_str
-
     if shape == "gaussian":
-        (sigma, nsigma), gain, gain_str = read_settings(
-            ["gaussian_sigma", "gaussian_nsigma"], "gaussian_amp")
+        sigma_key = f"{key_prefix}_gaussian_sigma"
+        nsigma_key = f"{key_prefix}_gaussian_nsigma"
+        gain_key = f"{key_prefix}_gaussian_amp"
+        sigma = cfg.get(sigma_key)
+        nsigma = cfg.get(nsigma_key)
+        gain = cfg.get(gain_key) if require_gain else None
+
+        missing = []
+        if sigma is None:
+            missing.append(sigma_key)
+        if nsigma is None:
+            missing.append(nsigma_key)
+        if require_gain and gain is None:
+            missing.append(gain_key)
+        if missing:
+            raise ValueError(f"{label} (gaussian pi pulse) requires {', '.join(missing)}.")
+
+        if require_gain:
+            gain /= length_scale
+            gain_str = f"gain={gain}"
+        else:
+            gain_str = "gain=swept"
+
         sigma *= length_scale
         envelope = f"{prefix}_gauss"
         prog.add_gauss(ch=ch, name=envelope, sigma=sigma,
@@ -99,8 +98,29 @@ def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gai
         return dict(style="arb", envelope=envelope), gain
 
     elif shape == "flattop":
-        (ramp, length), gain, gain_str = read_settings(
-            ["flattop_ramp", "flattop_length"], "flattop_gain")
+        ramp_key = f"{key_prefix}_flattop_ramp"
+        length_key = f"{key_prefix}_flattop_length"
+        gain_key = f"{key_prefix}_flattop_gain"
+        ramp = cfg.get(ramp_key)
+        length = cfg.get(length_key)
+        gain = cfg.get(gain_key) if require_gain else None
+
+        missing = []
+        if ramp is None:
+            missing.append(ramp_key)
+        if length is None:
+            missing.append(length_key)
+        if require_gain and gain is None:
+            missing.append(gain_key)
+        if missing:
+            raise ValueError(f"{label} (flattop pi pulse) requires {', '.join(missing)}.")
+
+        if require_gain:
+            gain /= length_scale
+            gain_str = f"gain={gain}"
+        else:
+            gain_str = "gain=swept"
+
         length *= length_scale
         envelope = f"{prefix}_flattop_cosine"
         # QICK splits the cosine envelope into equal rising and falling ramps.
@@ -112,7 +132,7 @@ def add_pi_envelope(prog, cfg, ch, prefix, label, key_prefix="q_pi", require_gai
         return dict(style="flat_top", envelope=envelope, length=length), gain
 
     else:
-        raise ValueError(f"{label}: unsupported pi pulse shape {shape!r}.")
+        raise ValueError(f"{label}: unknown pi pulse shape {shape!r}; expected 'gaussian' or 'flattop'.")
 
 
 def log_time_rabi_drive(cfg, label, ramp, gain):
