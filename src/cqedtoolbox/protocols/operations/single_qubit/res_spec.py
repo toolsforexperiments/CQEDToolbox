@@ -23,7 +23,10 @@ from cqedtoolbox.protocols.parameters import (Repetition,
                                               ResonatorSpecSteps, ReadoutGain, ReadoutLength, StartReadoutFrequency,
                                               EndReadoutFrequency, ReadoutFrequency, nestedAttributeFromString,
                                               opx_check_readout_window)
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_pulse_resonator_spec_sweep
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
+    build_pulse_resonator_spec_sweep,
+    RESONATOR_SPEC_REPETITION_DELAY,
+)
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqSweepProgram
 
@@ -632,23 +635,19 @@ class ResonatorSpectroscopy(ProtocolOperation):
         Raises if the readout window does not fit the allowed IF range (read-only check).
 
         Note: ``measure()`` runs this with ``single_transmon.options.repetition_delay`` set to
-        ``_OPX_REPETITION_DELAY`` (10 us) and restores it afterwards. The returned sweep runs with
+        ``RESONATOR_SPEC_REPETITION_DELAY`` (10 us) and restores it afterwards. The returned sweep runs with
         whatever repetition delay is set when it runs; set it yourself if you need the short delay.
         """
         opx_check_readout_window(self.params)
         return build_pulse_resonator_spec_sweep()
 
-    # Shot delay for resonator spectroscopy on OPX (ns): the qubit isn't driven, so no need to wait for it
-    # to relax. Same value measure_pulse_resonator_spec uses.
-    _OPX_REPETITION_DELAY = 10_000
-
     def measure(self) -> Path:
-        """On OPX, run with a short shot delay (``_OPX_REPETITION_DELAY`` ns) and put the previous delay back
+        """On OPX, run with a short shot delay (``RESONATOR_SPEC_REPETITION_DELAY`` ns) and put the previous delay back
         afterwards, so the following operations let the qubit relax between shots (e.g. 10*T1)."""
         if self.platform_type != PlatformTypes.OPX:
             return super().measure()
         original_delay = single_transmon.options.repetition_delay
-        single_transmon.options.repetition_delay = self._OPX_REPETITION_DELAY
+        single_transmon.options.repetition_delay = RESONATOR_SPEC_REPETITION_DELAY
         try:
             return super().measure()
         finally:

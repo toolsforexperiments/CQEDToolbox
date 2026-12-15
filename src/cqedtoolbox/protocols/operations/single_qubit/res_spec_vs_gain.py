@@ -31,7 +31,8 @@ from cqedtoolbox.protocols.operations.single_qubit.res_spec import (
     fit_reliability_problem,
 )
 from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
-    build_pulse_resonator_spec_vs_readout_amp_sweep
+    build_pulse_resonator_spec_vs_readout_amp_sweep,
+    RESONATOR_SPEC_REPETITION_DELAY,
 )
 from cqedtoolbox.measurement_lib.opx import single_transmon
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import FreqGainSweepProgram
@@ -326,18 +327,14 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
 
         Note: when run, this sweep writes each amplitude into the readout amp parameter and leaves it at the
         last value. ``measure()`` restores the original readout gain afterwards and runs with
-        ``single_transmon.options.repetition_delay`` set to ``_OPX_REPETITION_DELAY`` (10 us, also restored); the returned sweep does
+        ``single_transmon.options.repetition_delay`` set to ``RESONATOR_SPEC_REPETITION_DELAY`` (10 us, also restored); the returned sweep does
         neither, so restore the gain and set the delay yourself.
         """
         opx_check_readout_window(self.params)
         return build_pulse_resonator_spec_vs_readout_amp_sweep()
 
-    # Shot delay for resonator spectroscopy on OPX (ns): the qubit isn't driven, so no need to wait for it
-    # to relax. Same value measure_pulse_resonator_spec_vs_readout_amp uses.
-    _OPX_REPETITION_DELAY = 10_000
-
     def measure(self) -> Path:
-        """On OPX, run with a short shot delay (``_OPX_REPETITION_DELAY`` ns), then put back the previous delay
+        """On OPX, run with a short shot delay (``RESONATOR_SPEC_REPETITION_DELAY`` ns), then put back the previous delay
         and readout gain.
 
         The previous delay (e.g. 10*T1) lets the following operations' qubit relax between shots. The sweep
@@ -348,7 +345,7 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
             return super().measure()
         original_delay = single_transmon.options.repetition_delay
         original_gain = self.readout_gain()
-        single_transmon.options.repetition_delay = self._OPX_REPETITION_DELAY
+        single_transmon.options.repetition_delay = RESONATOR_SPEC_REPETITION_DELAY
         try:
             return super().measure()
         finally:

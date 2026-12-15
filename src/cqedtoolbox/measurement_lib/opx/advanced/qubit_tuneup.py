@@ -22,6 +22,9 @@ from cqedtoolbox.setup_measurements import run_measurement, getp, param_from_nam
 # constants
 SCRIPT = "qubit_tuneup"
 
+# Shot delay (ns) for resonator spectroscopy: the qubit isn't driven, so no need to wait for it to relax.
+RESONATOR_SPEC_REPETITION_DELAY = 10_000
+
 
 #### RESONATOR TUNE UP ###########################################################################
 
@@ -51,7 +54,7 @@ def build_pulse_resonator_spec_sweep():
 def measure_pulse_resonator_spec():
     qn = getp("active.qubit", None)
     measurement = build_pulse_resonator_spec_sweep()
-    single_transmon.options.repetition_delay = 10_000
+    single_transmon.options.repetition_delay = RESONATOR_SPEC_REPETITION_DELAY
     data_loc, _ = run_measurement(sweep=measurement, name=f"{qn}_pulsed_resonator_spec")
 
     return data_loc
@@ -91,7 +94,7 @@ def build_pulse_resonator_spec_vs_readout_amp_sweep():
 def measure_pulse_resonator_spec_vs_readout_amp():
     qn = getp("active.qubit", None)
     sweep = build_pulse_resonator_spec_vs_readout_amp_sweep()
-    single_transmon.options.repetition_delay = 10_000
+    single_transmon.options.repetition_delay = RESONATOR_SPEC_REPETITION_DELAY
     data_loc, _ = run_measurement(
         sweep=sweep, name=f"{qn}_pulsed_resonator_spec_vs_pwr"
     )
