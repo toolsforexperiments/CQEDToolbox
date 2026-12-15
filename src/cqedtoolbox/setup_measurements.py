@@ -202,16 +202,22 @@ Saved data at {data_location}:
 
 
 def setup_protocols():
-    def _run_measurement_runner(sweep: Sweep, data_dir: str | Path, name: str) -> Path:
-        """Protocol runner: ``run_measurement`` on QICK and OPX, plain ``run_and_save_sweep`` on DUMMY.
+    """Make ``run_measurement`` labcore's protocol runner, for platform ``options.platform``.
 
-        Has labcore's runner signature, ``runner(sweep, data_dir, name) -> Path``. ``run_measurement`` needs
-        ``options.instrument_clients`` and ``options.parameters`` to be set, and commits the working directory
-        if that is a git repo.
+    Calls labcore's ``configure_protocols`` with ``options.platform``, ``_run_measurement_runner`` and
+    ``DATADIR``. Runs once, when this module is first imported; importing ``cqedtoolbox.protocols`` alone
+    does not call it.
+    """
+    def _run_measurement_runner(sweep: Sweep, data_dir: str | Path, name: str) -> Path:
+        """Protocol runner: saves with ``run_measurement`` on every platform.
+
+        Has labcore's runner signature, ``runner(sweep, data_dir, name) -> Path``. ``data_dir`` is ignored:
+        ``run_measurement`` always saves to ``DATADIR``. It needs ``options.instrument_clients`` and
+        ``options.parameters`` to be set, and commits the working directory if that is a git repo.
         """
-        data_location, _ = run_measurement(sweep=sweep, name=name, data_dir=DATADIR)
+        data_location, _ = run_measurement(sweep=sweep, name=name)
         return Path(data_location)
     
-    configure_protocols(options.platform, runner=_run_measurement_runner)
+    configure_protocols(options.platform, runner=_run_measurement_runner, data_dir=DATADIR)
 
 setup_protocols()

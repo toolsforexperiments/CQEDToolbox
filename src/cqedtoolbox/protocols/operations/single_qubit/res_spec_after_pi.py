@@ -236,8 +236,8 @@ class ResonatorSpectroscopyAfterPi(ProtocolOperation):
         """Measure the resonator before and after a pi pulse.
 
         On OPX both are in one dataset, saved by labcore's ``measure()``. On QICK and DUMMY ``self.sweep`` is a
-        ``(before, after)`` pair; each is run with the runner and data folder set by
-        ``configure_protocols`` (like ``measure()`` does) and saved as ``<name>_before`` and
+        ``(before, after)`` pair; each is run with labcore's protocol runner (set by
+        ``setup_measurements.setup_protocols``, like ``measure()`` uses) and saved as ``<name>_before`` and
         ``<name>_after``.
         """
         if self.platform_type == PlatformTypes.OPX:

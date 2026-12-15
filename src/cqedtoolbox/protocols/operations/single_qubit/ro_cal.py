@@ -110,8 +110,8 @@ class ReadoutCalibration(ProtocolOperation):
         """Measure ground and excited single shots.
 
         On OPX both are in one dataset, saved by labcore's ``measure()``. On QICK and DUMMY ``self.sweep`` is a
-        ``(ground, excited)`` pair; each is run with the runner and data folder set by
-        ``configure_protocols`` (like ``measure()`` does) and saved as ``<name>_ground`` and
+        ``(ground, excited)`` pair; each is run with labcore's protocol runner (set by
+        ``setup_measurements.setup_protocols``, like ``measure()`` uses) and saved as ``<name>_ground`` and
         ``<name>_excited``. On QICK, repetitions are set to 1 for the single-shot programs (before they are
         built) and restored afterwards.
         """
