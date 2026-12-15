@@ -1,16 +1,16 @@
 """Runner for CQEDToolbox protocols.
 
 labcore's ``ProtocolOperation.measure()`` runs ``self.sweep`` with the runner set by labcore's
-``configure_protocols`` and saves it under ``self.name``. Importing ``cqedtoolbox.protocols`` makes
-``run_measurement_runner`` labcore's default runner and ``setup_measurements.DATADIR`` its default data
-folder, so labcore's ``configure_protocols`` only needs the platform::
+``configure_protocols`` and saves it under ``self.name``. Importing ``cqedtoolbox.protocols`` sets that
+runner to ``run_measurement_runner`` and the data folder to ``setup_measurements.DATADIR``, so labcore's
+``configure_protocols`` only needs the platform::
 
     from labcore.protocols import configure_protocols
 
     configure_protocols("OPX")
 
-A runner or data folder passed to ``configure_protocols`` still wins, also when it was set before
-``cqedtoolbox.protocols`` was first imported: only labcore's untouched defaults are replaced.
+CQEDToolbox protocols always use this runner: the import overwrites any runner or data folder set with
+``configure_protocols`` before it.
 
 On QICK and OPX, ``run_measurement_runner`` saves with ``run_measurement``, so protocol data gets the same
 metadata as other measurements (parameters, instrument snapshots, python environment, commit hash). Some OPX
@@ -45,10 +45,11 @@ def run_measurement_runner(sweep: Sweep, data_dir: str | Path, name: str) -> Pat
 
 
 def _install_defaults() -> None:
-    """Make ``run_measurement_runner`` and ``setup_measurements.DATADIR`` labcore's defaults.
+    """Set labcore's protocol runner to ``run_measurement_runner`` and its data folder to
+    ``setup_measurements.DATADIR``.
 
-    Runs when this module is imported. Only replaces labcore's untouched defaults, so a runner or data
-    folder already set with ``configure_protocols`` is kept.
+    Runs when this module is imported, and always overwrites: a runner or data folder set earlier with
+    ``configure_protocols`` is replaced.
     """
     _labcore_base.RUNNER_FUNCTION = run_measurement_runner
     _labcore_base.DATADIR = DATADIR

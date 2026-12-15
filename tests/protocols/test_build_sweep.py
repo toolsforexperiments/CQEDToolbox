@@ -31,6 +31,7 @@ def bare_operation(cls, name=None):
     operation.name = name or cls.__name__
     operation.platform_type = PlatformTypes.DUMMY
     operation.data_loc = None
+    operation.repetitions = MutableParameter(10)
     return operation
 
 

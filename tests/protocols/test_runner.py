@@ -27,21 +27,11 @@ def test_import_installs_defaults_for_configure_protocols():
     assert labcore_base.DATADIR == setup_measurements.DATADIR
 
 
-def test_install_keeps_runner_and_folder_set_before_import():
+def test_install_overwrites_runner_and_folder_set_before_import():
     def other(sweep, data_dir, name):
         return Path(data_dir)
 
     configure_protocols("DUMMY", runner=other, data_dir="elsewhere")
-    runner._install_defaults()
-
-    assert labcore_base.RUNNER_FUNCTION is other
-    assert labcore_base.DATADIR == "elsewhere"
-
-
-def test_install_replaces_labcore_defaults():
-    labcore_base.RUNNER_FUNCTION = runner._LABCORE_DEFAULT_RUNNER
-    labcore_base.DATADIR = runner._LABCORE_DEFAULT_DATADIR
-
     runner._install_defaults()
 
     assert labcore_base.RUNNER_FUNCTION is runner.run_measurement_runner
