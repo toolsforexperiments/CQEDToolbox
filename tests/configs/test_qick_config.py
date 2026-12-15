@@ -20,6 +20,7 @@ def test_default_power_rabi_timing_comes_from_pi_pulse(monkeypatch):
         "q01.pulses.pi.flattop_length": 0.1,
         "q01.scripts.power_rabi.flattop_ramp": 0.5,
         "q01.scripts.power_rabi.flattop_length": 1.0,
+        "q01.scripts.pi_spec.pulse_factor": 10,
     }
 
     def getp(params, name, default=None, raise_if_missing=False):
@@ -43,3 +44,4 @@ def test_default_power_rabi_timing_comes_from_pi_pulse(monkeypatch):
 
     assert cfg["amprabi_flattop_ramp"] == 0.05
     assert cfg["amprabi_flattop_length"] == 0.1
+    assert cfg["pi_spec_pulse_factor"] == 10

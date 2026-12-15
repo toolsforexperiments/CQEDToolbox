@@ -231,14 +231,6 @@
     "unit": "us",
     "value": 1.0
   },
-  "parameter_manager.q01.IF": {
-    "unit": "Hz",
-    "value": 5000009106.68956
-  },
-  "parameter_manager.q01.LO": {
-    "unit": "Hz",
-    "value": 0.0
-  },
   "parameter_manager.q01.T1": {
     "unit": "us",
     "value": 19.05847321877821
@@ -279,6 +271,10 @@
     "unit": "",
     "value": 300
   },
+  "parameter_manager.q01.scripts.pi_spec.pulse_factor": {
+    "unit": "",
+    "value": 10
+  },
   "parameter_manager.q01.scripts.power_rabi.end_g": {
     "unit": "",
     "value": 2.0
@@ -295,13 +291,9 @@
     "unit": "",
     "value": 0.4991246743723084
   },
-  "parameter_manager.q01.readout.IF": {
-    "unit": "Hz",
-    "value": 7000004054.426136
-  },
-  "parameter_manager.q01.readout.LO": {
-    "unit": "Hz",
-    "value": 0.0
+  "parameter_manager.q01.pulses.pi.len": {
+    "unit": "",
+    "value": 1200
   },
   "parameter_manager.q01.scripts.res_spec.end_f": {
     "unit": "Hz",

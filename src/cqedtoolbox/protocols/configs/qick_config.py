@@ -59,7 +59,7 @@ class QickConfig(QBoardConfig):
 
             # Pi pulse
             'q_pi_phase': getp(params, f"{active_qubit}.pulses.pi.phase"),
-            # "gaussian" or "flattop". Selects the pi-pulse shape for every program that plays a pi pulse.
+            # Required: "gaussian" or "flattop". Selects the pi-pulse shape for every program that plays a pi pulse.
             'q_pi_pulse_shape': getp(params, f"{active_qubit}.pulses.pi.pulse_shape"),
 
             # Gaussian pi pulse (used when pulse_shape == "gaussian")
@@ -122,6 +122,8 @@ class QickConfig(QBoardConfig):
             # Pi spec
             'pi_spec_freq_loop_var': QickSweep1D("pi_spec_freqs_loop", getp(params, f"{active_qubit}.scripts.pi_spec.start_f"), getp(params, f"{active_qubit}.scripts.pi_spec.end_f")),
             'pi_spec_freq_steps': getp(params, f"{active_qubit}.scripts.pi_spec.freq_steps"),
+            # Required: the pi pulse is stretched by this factor in length and its gain divided by it.
+            'pi_spec_pulse_factor': getp(params, f"{active_qubit}.scripts.pi_spec.pulse_factor"),
 
             # T1
             't1_wait_time_loop_var': QickSweep1D("t1_wait_time_loop", 0, getp(params, f"{active_qubit}.scripts.t1.n_T1") * getp(params, f"{active_qubit}.qubit.T1")),
