@@ -14,10 +14,10 @@ from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import get_pi_pulse_sha
 logger = logging.getLogger(__name__)
 
 
-def _qick_pi_pulse_shape(params) -> tuple[str, str]:
-    """Return the active qubit and its selected QICK pi-pulse shape.
+def _qick_pi_parameter(params, gaussian: str, flattop: str):
+    """Return the shape-specific parameter for the active QICK pi pulse.
 
-    :raises ValueError: If the shape is not set.
+    :raises ValueError: If the shape is not set or is not 'gaussian' or 'flattop'.
     """
     active_qubit = nestedAttributeFromString(params, "active.qubit")()
     try:
@@ -26,15 +26,8 @@ def _qick_pi_pulse_shape(params) -> tuple[str, str]:
         )()
     except AttributeError:
         shape = None
-    return active_qubit, get_pi_pulse_shape(shape)
+    shape = get_pi_pulse_shape(shape)
 
-
-def _qick_pi_parameter(params, gaussian: str, flattop: str):
-    """Return the shape-specific parameter for the active QICK pi pulse.
-
-    :raises ValueError: If the shape is not set or is not 'gaussian' or 'flattop'.
-    """
-    active_qubit, shape = _qick_pi_pulse_shape(params)
     if shape == "gaussian":
         name = gaussian
     elif shape == "flattop":
