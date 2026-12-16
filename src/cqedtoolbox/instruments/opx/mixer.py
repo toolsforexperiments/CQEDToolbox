@@ -13,7 +13,7 @@ import numpy as np
 from matplotlib import pyplot as plt
 from scipy.optimize import minimize
 
-from qm import QuantumMachine, QuantumMachinesManager
+from qm import QuantumMachine, quantum_machines_manager
 from qm.qua import *
 
 from cqedtoolbox.instruments.opx.config import QMConfig
@@ -436,11 +436,11 @@ def calibrate_mixer(config: MixerConfig,
         config.generator.power(config.generator_power)
 
     if config.opx_cluster_name is not None:
-        qmm = QuantumMachinesManager.QuantumMachinesManager(host=config.opx_address, 
+        qmm = quantum_machines_manager.QuantumMachinesManager(host=config.opx_address, 
                                                             port=None,
                                                             cluster_name=config.opx_cluster_name)
     else:
-        qmm = QuantumMachinesManager.QuantumMachinesManager(host=config.opx_address, 
+        qmm = quantum_machines_manager.QuantumMachinesManager(host=config.opx_address, 
                                                             port=config.opx_port,)
 
 
