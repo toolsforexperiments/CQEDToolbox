@@ -1,6 +1,5 @@
 import logging
 import numpy as np
-from pathlib import Path
 import matplotlib.pyplot as plt
 from cqedtoolbox.fitfuncs.resonators import HangerResponseBruno
 from scipy.optimize import curve_fit
@@ -12,7 +11,6 @@ plt.switch_backend("agg")
 from labcore.analysis import DatasetAnalysis
 from labcore.data.datadict_storage import datadict_from_hdf5
 from labcore.measurement.sweep import sweep_parameter
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.record import record_as, independent, dependent
 
 from labcore.protocols.base import ProtocolOperation, OperationStatus
@@ -183,8 +181,8 @@ class FluxoniumPowerRabi(ProtocolOperation):
     _SIM_NOISE_SIGMA = 0.02
     _SIM_EARTH_FLUX = 0.0
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
     
         self._register_inputs(
             repetitions=Repetition(params),
@@ -215,15 +213,14 @@ class FluxoniumPowerRabi(ProtocolOperation):
         self.fit_results = []
 
 
-    def _measure_dummy(self) -> Path:
+    def _build_sweep_dummy(self):
         """
-        Generate fake double-hanger res_spec-vs-flux data.
+        Build (without running or saving) the sweep that generates fake double-hanger res_spec-vs-flux data.
         Uses theoretical fr_g(flux) and fr_e(flux) to build a synthetic
         3D S21[reps, flux, freq] map, with additive complex Gaussian noise.
         The interface matches _measure_quick: same inputs, same ddh5 layout, and measure the faked qubit with given scanned ranges.
         """
 
-        logger.info("Starting dummy resonator spectroscopy vs flux (simulated fake data)")
         n_rep = self.repetitions()
         n_flux = self.flux_steps()
         n_Volts = self.rabi_steps()
@@ -264,16 +261,12 @@ class FluxoniumPowerRabi(ProtocolOperation):
             return signals
         
         flux_grid = np.broadcast_to(flux_vals[:, None], (n_flux, n_Volts))
-        sweep = (
+        return (
             sweep_parameter("rep", range(n_rep))
             @ record_as(lambda:flux_grid, independent("current"))
             @ record_as(lambda: V_grid, independent("rabi_power"))
             @ record_as(_dummy_hanger_signal, dependent("signal"))
         )
-        loc, data = run_and_save_sweep(sweep, './data', 'my_data')
-        logger.info(f"Dummy measurement complete, data saved to {loc}")
-        return loc
-
 
     def _load_data_dummy(self):
         path = self.data_loc / "data.ddh5"

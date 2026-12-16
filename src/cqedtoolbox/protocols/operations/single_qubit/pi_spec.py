@@ -1,21 +1,21 @@
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
+from numpy.typing import ArrayLike
 import matplotlib.pyplot as plt
 
 plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis
 from labcore.analysis.fitfuncs.generic import Gaussian
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.measurement.sweep import sweep_parameter
 from labcore.measurement.record import record_as
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 
 from labcore.protocols.base import (ProtocolOperation, OperationStatus, serialize_fit_params,
-                                    CorrectionParameter, CheckResult, Correction, EvaluateResult)
+                                    CorrectionParameter, CheckResult, Correction, EvaluateResult,
+                                    PlatformTypes)
 from cqedtoolbox.protocols.parameters import (
     Repetition,
     PiSpecSteps,
@@ -25,9 +25,12 @@ from cqedtoolbox.protocols.parameters import (
     QubitGain,
     ReadoutGain,
     ReadoutLength,
+    PiLength,
     opx_check_qubit_window,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_pi_spec
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_pi_spec_sweep
+from instrumentserver.helpers import nestedAttributeFromString
+
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PiSpecProgram
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -131,6 +134,36 @@ class PiSpecMaxAveragingIncreases(CorrectionParameter):
         self.params.corrections.pi_spec.max_averaging_increases(value)
 
 
+@dataclass
+class PiSpecPulseFactor(CorrectionParameter):
+    name: str = field(default="pi_spec_pulse_factor", init=False)
+    description: str = field(default="Factor by which the pi pulse is stretched in length "
+                                     "(and its gain divided) for pi spectroscopy", init=False)
+
+    def _qick_getter(self):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")()
+
+    def _qick_setter(self, value):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")(value)
+
+    def _dummy_getter(self):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")()
+
+    def _dummy_setter(self, value):
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.pulse_factor")(value)
+
+    # OPX pi spectroscopy does not scale the pi pulse; the factor is unused there.
+    def _opx_getter(self):
+        return None
+
+    def _opx_setter(self, value):
+        raise NotImplementedError("pi_spec_pulse_factor is not used on the OPX platform.")
+
+
 class IncreaseAveragingCorrection(Correction):
     name = "increase_averaging"
     description = "Multiply repetitions by a factor to improve SNR"
@@ -140,6 +173,7 @@ class IncreaseAveragingCorrection(Correction):
         self.reps_param = reps_param
         self.factor_param = factor_param
         self.max_increases_param = max_increases_param
+        self._original_reps: int | None = None
         self._count = 0
         self._last_change = ""
 
@@ -147,8 +181,10 @@ class IncreaseAveragingCorrection(Correction):
         return self._count < int(self.max_increases_param())
 
     def apply(self) -> None:
-        old = self.reps_param()
-        new = int(old * self.factor_param())
+        if self._original_reps is None:
+            self._original_reps = int(self.reps_param())
+        old = int(self.reps_param())
+        new = int(self._original_reps * (self.factor_param() ** (self._count + 1)))
         self.reps_param(new)
         self._count += 1
         self._last_change = f"{old} → {new} reps"
@@ -156,16 +192,44 @@ class IncreaseAveragingCorrection(Correction):
     def report_output(self) -> str:
         return self._last_change
 
+    # TODO: Move correction restoration and terminal cleanup into labcore's
+    # correction lifecycle, including cleanup when an attempt raises or is
+    # interrupted (currently restore() only runs from correct()).
+    def restore(self) -> None:
+        if self._original_reps is not None:
+            self.reps_param(self._original_reps)
+        self._original_reps = None
+        self._count = 0
+        self._last_change = ""
+
+
+# ---------------------------------------------------------------------------
+# Synthetic data helper
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SyntheticPiSpecData:
+    center: float
+    sigma: float
+    amp: float
+    noise_amp: float
+    repetitions: int
+
+    def generate(self, frequencies: ArrayLike) -> ArrayLike:
+        signal = self.amp * np.exp(-0.5 * ((frequencies - self.center) / self.sigma) ** 2)
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        return signal + noise_amp * (np.random.randn() + 1j * np.random.randn())
+
 
 class PiSpectroscopy(ProtocolOperation):
 
     _SIM_CENTER = 0.0
     _SIM_SIGMA = 3e6  # 3 MHz
     _SIM_AMP = 0.5
-    _SIM_NOISE_AMP = 0.02
+    _SIM_NOISE_AMP = 0.5
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         self._register_inputs(
@@ -174,6 +238,7 @@ class PiSpectroscopy(ProtocolOperation):
             start_freq=StartPiSpecFrequency(params),
             end_freq=EndPiSpecFrequency(params),
             qubit_gain=QubitGain(params),
+            pi_length=PiLength(params),
             readout_gain=ReadoutGain(params),
             readout_length=ReadoutLength(params)
         )
@@ -186,6 +251,7 @@ class PiSpectroscopy(ProtocolOperation):
             max_fit_param_error=PiSpecMaxFitParamError(params),
             averaging_factor=PiSpecAveragingFactor(params),
             max_averaging_increases=PiSpecMaxAveragingIncreases(params),
+            pulse_factor=PiSpecPulseFactor(params),
         )
 
         self._increase_averaging = IncreaseAveragingCorrection(
@@ -201,42 +267,36 @@ class PiSpectroscopy(ProtocolOperation):
         self.residuals = None
         self.snr = None
 
-    def _measure_dummy(self) -> Path:
-        logger.info("Starting dummy pi spectroscopy measurement")
+    def _build_sweep_dummy(self):
+        """Synthetic Gaussian pi-spectroscopy sweep. Returns the sweep without running or saving it (see ``sweep``)."""
         frequencies = np.linspace(self.start_freq(), self.end_freq(), int(self.steps()))
-        center = (self.start_freq() + self.end_freq()) / 2 + self._SIM_CENTER
+        generator = SyntheticPiSpecData(
+            center=(self.start_freq() + self.end_freq()) / 2 + self._SIM_CENTER,
+            sigma=self._SIM_SIGMA,
+            amp=self._SIM_AMP,
+            noise_amp=self._SIM_NOISE_AMP,
+            repetitions=int(self.repetitions()),
+        )
 
-        def generate(frequencies):
-            return (self._SIM_AMP * np.exp(-0.5 * ((frequencies - center) / self._SIM_SIGMA) ** 2)
-                    + self._SIM_NOISE_AMP * (np.random.randn() + 1j * np.random.randn()))
+        return sweep_parameter("frequencies", frequencies, record_as(generator.generate, "signal"))
 
-        sweep = sweep_parameter("frequencies", frequencies, record_as(generate, "signal"))
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Dummy measurement complete")
-        return loc
+    def _build_sweep_qick(self):
+        """QICK pi spectroscopy program. Returns the sweep without running or saving it (see ``sweep``)."""
+        return PiSpecProgram()
+
+    def _build_sweep_opx(self):
+        """OPX pi spectroscopy sweep. Returns the sweep without running or saving it (see ``sweep``).
+
+        Raises if the qubit frequency window does not fit the allowed IF range (read-only check).
+        """
+        opx_check_qubit_window(self.params, "scripts.qubit_tuneup.qubit_spec_range")
+        return build_pi_spec_sweep()
 
     def _load_data_dummy(self):
         data = load_as_xr(self.data_loc)
         rotated = rotate_complex_qubit_data(data)[0]
         self.independents["frequencies"] = rotated["frequencies"].values
         self.dependents["signal"] = rotated["signal"].values
-
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick pi spectroscopy measurement")
-
-        sweep = PiSpecProgram()
-        logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Measurement complete")
-
-        return loc
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx pi spectroscopy measurement")
-        opx_check_qubit_window(self.params, "scripts.qubit_tuneup.qubit_spec_range")
-        loc = measure_pi_spec()
-        logger.info("Measurement complete")
-        return loc
 
     def _load_data_qick(self):
         data = load_as_xr(self.data_loc)
@@ -314,16 +374,35 @@ class PiSpectroscopy(ProtocolOperation):
             parts.append(f"high-error param: {bad_param}")
         return CheckResult("quality_check", passed, "; ".join(parts))
 
+    def _drive_pulse_report(self) -> str:
+        """Describe the spectroscopy drive actually played, if it differs from the pi pulse.
+
+        On QICK, PiSpecProgram plays the calibrated pi pulse stretched by
+        the ``pulse_factor`` correction parameter (sigma / plateau length) with the gain divided by the
+        same factor. The registered ``qubit_gain`` / ``pi_length`` inputs keep the
+        calibrated (unscaled) values, so report the scaled ones here.
+        """
+        if self.platform_type != PlatformTypes.QICK:
+            return ""
+        factor = self.pulse_factor()
+        return (f"Drive pulse: calibrated pi pulse scaled ×{factor} in length, ÷{factor} in gain "
+                f"(pi_length {self.pi_length()} → {self.pi_length() * factor}, "
+                f"qubit_gain {self.qubit_gain()} → {self.qubit_gain() / factor})\n")
+
     def correct(self, result: EvaluateResult) -> EvaluateResult:
         figure = self.figure_paths[0].resolve() if self.figure_paths else None
         self.figure_paths.clear()
 
         header = (f"## Pi Spectroscopy\n"
                   f"Frequencies: {self.start_freq():.3f}–{self.end_freq():.3f} MHz\n"
+                  f"{self._drive_pulse_report()}"
                   f"Data Path: `{self.data_loc}`\n\n")
         self.report_output.append(header)
 
         result = super().correct(result)  # adds check table; no auto-figure since list is empty
+
+        if result.status in (OperationStatus.SUCCESS, OperationStatus.FAILURE):
+            self._increase_averaging.restore()
 
         status_line = "SUCCESSFUL" if result.status == OperationStatus.SUCCESS else "UNSUCCESSFUL"
         self.report_output.extend([

@@ -59,8 +59,15 @@ class QickConfig(QBoardConfig):
 
             # Pi pulse
             'q_pi_phase': getp(params, f"{active_qubit}.pulses.pi.phase"),
+            # Required: "gaussian" or "flattop". Selects the pi-pulse shape for every program that plays a pi pulse.
+            'q_pi_pulse_shape': getp(params, f"{active_qubit}.pulses.pi.pulse_shape"),
 
-            # Optional cosine flat-top pi pulse
+            # Gaussian pi pulse (used when pulse_shape == "gaussian")
+            'q_pi_gaussian_sigma': getp(params, f"{active_qubit}.pulses.pi.gaussian_sigma"),
+            'q_pi_gaussian_nsigma': getp(params, f"{active_qubit}.pulses.pi.gaussian_nsigma"),
+            'q_pi_gaussian_gain': getp(params, f"{active_qubit}.pulses.pi.gaussian_gain"),
+
+            # Cosine flat-top pi pulse (used when pulse_shape == "flattop")
             'q_pi_flattop_ramp': getp(params, f"{active_qubit}.pulses.pi.flattop_ramp"),
             'q_pi_flattop_length': getp(params, f"{active_qubit}.pulses.pi.flattop_length"),
             'q_pi_flattop_gain': getp(params, f"{active_qubit}.pulses.pi.flattop_gain"),
@@ -82,8 +89,13 @@ class QickConfig(QBoardConfig):
             # Power rabi
             'q_gain_loop_var': QickSweep1D("q_gains_loop", getp(params, f"{active_qubit}.scripts.power_rabi.start_g"), getp(params, f"{active_qubit}.scripts.power_rabi.end_g")),
             'q_gain_steps': getp(params, f"{active_qubit}.scripts.power_rabi.steps"),
-            'amprabi_flattop_ramp': getp(params, f"{active_qubit}.scripts.power_rabi.flattop_ramp"),
-            'amprabi_flattop_length': getp(params, f"{active_qubit}.scripts.power_rabi.flattop_length"),
+            # The default implementation calibrates the configured pi-pulse timing.
+            # Custom QickConfig implementations may source these from script parameters.
+            'amprabi_flattop_ramp': getp(params, f"{active_qubit}.pulses.pi.flattop_ramp"),
+            'amprabi_flattop_length': getp(params, f"{active_qubit}.pulses.pi.flattop_length"),
+            # Gaussian amplitude-Rabi pulse; by default uses the pi pulse's sigma/nsigma.
+            'amprabi_gaussian_sigma': getp(params, f"{active_qubit}.pulses.pi.gaussian_sigma"),
+            'amprabi_gaussian_nsigma': getp(params, f"{active_qubit}.pulses.pi.gaussian_nsigma"),
 
             # Time Rabi
             'timerabi_q_pulse_len_loop_var': QickSweep1D("timerabi_q_pulse_lens_loop", getp(params, f"{active_qubit}.scripts.time_rabi.pulse_len_start"), getp(params, f"{active_qubit}.scripts.time_rabi.pulse_len_end")),
@@ -110,6 +122,8 @@ class QickConfig(QBoardConfig):
             # Pi spec
             'pi_spec_freq_loop_var': QickSweep1D("pi_spec_freqs_loop", getp(params, f"{active_qubit}.scripts.pi_spec.start_f"), getp(params, f"{active_qubit}.scripts.pi_spec.end_f")),
             'pi_spec_freq_steps': getp(params, f"{active_qubit}.scripts.pi_spec.freq_steps"),
+            # Required: the pi pulse is stretched by this factor in length and its gain divided by it.
+            'pi_spec_pulse_factor': getp(params, f"{active_qubit}.scripts.pi_spec.pulse_factor"),
 
             # T1
             't1_wait_time_loop_var': QickSweep1D("t1_wait_time_loop", 0, getp(params, f"{active_qubit}.scripts.t1.n_T1") * getp(params, f"{active_qubit}.qubit.T1")),

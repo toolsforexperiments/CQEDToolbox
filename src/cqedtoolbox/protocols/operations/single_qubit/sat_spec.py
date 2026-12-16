@@ -1,5 +1,4 @@
 import logging
-from pathlib import Path
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -11,7 +10,6 @@ plt.switch_backend("agg")
 
 from labcore.analysis import DatasetAnalysis, Fit
 from labcore.analysis.fitfuncs.generic import Lorentzian
-from labcore.measurement.storage import run_and_save_sweep
 from labcore.data.datadict_storage import datadict_from_hdf5, load_as_xr
 from labcore.measurement.sweep import sweep_parameter
 from labcore.measurement.record import record_as
@@ -26,7 +24,7 @@ from cqedtoolbox.protocols.parameters import (
     SaturationSpecDriveGain,
     opx_check_qubit_window,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import measure_qubit_ssb_spec_saturation
+from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_qubit_ssb_spec_saturation_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PulseProbeSpectroscopy
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -412,6 +410,16 @@ class IncreaseAveragingCorrection(Correction):
     def report_output(self) -> str:
         return self._last_change
 
+    # TODO: Move correction restoration and terminal cleanup into labcore's
+    # correction lifecycle, including cleanup when an attempt raises or is
+    # interrupted (currently restore() only runs from correct()).
+    def restore(self) -> None:
+        if self._original_reps is not None:
+            self.reps_param(self._original_reps)
+        self._original_reps = None
+        self._count = 0
+        self._last_change = ""
+
 
 class IncreaseSamplingRateCorrection(Correction):
     name = "increase_sampling_rate"
@@ -519,14 +527,16 @@ class SyntheticSatSpecData:
     gamma2: float
     angle: float
     noise_amp: float
+    repetitions: int
 
     def generate(self, frequencies: ArrayLike) -> ArrayLike:
         """Saturation spec model based on Blais circuit qed eqn 127"""
         signal = 0.5 * self.f_rabi**2 / (
             self.gamma1 * self.gamma2 + (frequencies - self.fq) ** 2 * self.gamma1 / self.gamma2 + self.f_rabi ** 2
         )
-        signal_re = signal * np.cos(self.angle) + self.noise_amp * np.random.randn(*frequencies.shape)
-        signal_imag = signal * np.sin(self.angle) + self.noise_amp * np.random.randn(*frequencies.shape)
+        noise_amp = self.noise_amp / np.sqrt(self.repetitions)
+        signal_re = signal * np.cos(self.angle) + noise_amp * np.random.randn(*frequencies.shape)
+        signal_imag = signal * np.sin(self.angle) + noise_amp * np.random.randn(*frequencies.shape)
         return signal_re + 1j * signal_imag
 
 
@@ -534,13 +544,20 @@ class SyntheticSatSpecData:
 # Operation
 # ---------------------------------------------------------------------------
 
+def gain_to_dbm(gain_v: float) -> float:
+    """Power at the sample for a sine wave in peak volts into 50 ohms with 100 dB loss."""
+    if gain_v == 0:
+        return -np.inf
+    power_mw = 1000 * gain_v**2 / (2 * 50)
+    return 10 * np.log10(power_mw) - 100
+
+
 class SaturationSpectroscopy(ProtocolOperation):
 
     _DUMMY_F_Q = 5e9
     _DUMMY_F_R = 7e9
     _DUMMY_DELTA = _DUMMY_F_R - _DUMMY_F_Q
 
-    _DUMMY_P_IN = 1e-16
     _DUMMY_G = 50e6
     _DUMMY_KAPPA_R = 0.2e6
 
@@ -549,15 +566,12 @@ class SaturationSpectroscopy(ProtocolOperation):
     _DUMMY_GAMMA_1 = 1 / _DUMMY_T1
     _DUMMY_GAMMA_2 = 1 / (np.pi * _DUMMY_T2)
 
-    _DUMMY_OMEGA = 2 * (_DUMMY_G / _DUMMY_DELTA) * np.sqrt(_DUMMY_KAPPA_R * _DUMMY_P_IN / (h * _DUMMY_F_Q))
-    _DUMMY_GAMMA_Q = np.sqrt( (1 / _DUMMY_T2) ** 2 + ((2 * np.pi * _DUMMY_OMEGA) ** 2 * _DUMMY_T1 / _DUMMY_T2) ) / np.pi # blais eq 127
-
-    _DUMMY_NOISE_AMP = 0.05
+    _DUMMY_NOISE_AMP = 0.5
     _DUMMY_ANGLE = np.pi / 4
 
 
-    def __init__(self, params):
-        super().__init__()
+    def __init__(self, params, name: str | None = None):
+        super().__init__(name=name)
         self.params = params
 
         self._register_inputs(
@@ -630,22 +644,17 @@ class SaturationSpectroscopy(ProtocolOperation):
         self.snr = None
         self.residuals = None
 
-    def _measure_qick(self) -> Path:
-        logger.info("Starting qick saturation spectroscopy measurement")
+    def _build_sweep_qick(self):
+        """QICK pulse-probe spectroscopy program. Returns the sweep without running or saving it (see ``sweep``)."""
+        return PulseProbeSpectroscopy()
 
-        sweep = PulseProbeSpectroscopy()
-        logger.debug("Sweep created, running measurement")
-        loc, da = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Measurement complete")
+    def _build_sweep_opx(self):
+        """OPX saturation spectroscopy sweep. Returns the sweep without running or saving it (see ``sweep``).
 
-        return loc
-
-    def _measure_opx(self) -> Path:
-        logger.info("Starting opx saturation spectroscopy measurement")
+        Raises if the qubit frequency window does not fit the allowed IF range (read-only check).
+        """
         opx_check_qubit_window(self.params, "scripts.qubit_tuneup.saturation_spec_range")
-        loc = measure_qubit_ssb_spec_saturation()
-        logger.info("Measurement complete")
-        return loc
+        return build_qubit_ssb_spec_saturation_sweep()
 
     def _load_data_qick(self):
         data = load_as_xr(self.data_loc)
@@ -665,32 +674,31 @@ class SaturationSpectroscopy(ProtocolOperation):
         self.independents["frequencies"] = data["ssb_frequency"].values + lo
         self.dependents["signal"] = data["signal"].values
 
-    def _measure_dummy(self) -> Path:
-        """Create synthetic saturation spectroscopy data using a sweep"""
-        logger.info("Starting dummy saturation spectroscopy measurement")
-
+    def _build_sweep_dummy(self):
+        """Synthetic saturation spectroscopy sweep. Returns the sweep without running or saving it (see ``sweep``)."""
         start_f = self.start_freq()
         end_f = self.end_freq()
         num_steps = int(self.steps())
 
         frequencies = np.linspace(start_f, end_f, num_steps)
 
+        power_dbm = gain_to_dbm(self.drive_gain())
+        power_w = 1e-3 * 10 ** (power_dbm / 10)
+        f_rabi = 2 * (self._DUMMY_G / self._DUMMY_DELTA) * np.sqrt(
+            self._DUMMY_KAPPA_R * power_w / (h * self._DUMMY_F_Q)
+        )
         generator = SyntheticSatSpecData(
             fq=self._DUMMY_F_Q,
             delta_fr=self._DUMMY_DELTA,
-            f_rabi=self._DUMMY_OMEGA,
+            f_rabi=f_rabi,
             gamma1=self._DUMMY_GAMMA_1,
             gamma2=self._DUMMY_GAMMA_2,
             angle=self._DUMMY_ANGLE,
-            noise_amp=self._DUMMY_NOISE_AMP
+            noise_amp=self._DUMMY_NOISE_AMP,
+            repetitions=int(self.repetitions())
         )
 
-        sweep = sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))
-
-        loc, _ = run_and_save_sweep(sweep, "data", self.name)
-        logger.info("Dummy saturation spectroscopy measurement complete.")
-
-        return loc
+        return sweep_parameter('frequencies', frequencies, record_as(generator.generate, 'signal'))
 
     def _load_data_dummy(self):
         """Load dummy data from disk (same as _load_data_qick)"""
@@ -822,5 +830,8 @@ class SaturationSpectroscopy(ProtocolOperation):
 
         # Let super() add the check table; no auto-figure since figure_paths is cleared
         result = super().correct(result)
+
+        if result.status in (OperationStatus.SUCCESS, OperationStatus.FAILURE):
+            self._increase_averaging.restore()
 
         return result

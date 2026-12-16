@@ -8,9 +8,34 @@ import logging
 from dataclasses import dataclass, field
 from labcore.protocols.base import ProtocolParameterBase
 from instrumentserver.helpers import nestedAttributeFromString
+from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import get_pi_pulse_shape
 
 
 logger = logging.getLogger(__name__)
+
+
+def _qick_pi_parameter(params, gaussian: str, flattop: str):
+    """Return the shape-specific parameter for the active QICK pi pulse.
+
+    :raises ValueError: If the shape is not set or is not 'gaussian' or 'flattop'.
+    """
+    active_qubit = nestedAttributeFromString(params, "active.qubit")()
+    try:
+        shape = nestedAttributeFromString(
+            params, f"{active_qubit}.pulses.pi.pulse_shape"
+        )()
+    except AttributeError:
+        shape = None
+    shape = get_pi_pulse_shape(shape)
+
+    if shape == "gaussian":
+        name = gaussian
+    elif shape == "flattop":
+        name = flattop
+    else:
+        raise ValueError(f"Unknown pi pulse shape {shape!r}; expected 'gaussian' or 'flattop'.")
+    return nestedAttributeFromString(params, f"{active_qubit}.pulses.pi.{name}")
+
 
 # Allowed IF range of the OPX. When a new center frequency (or window) does not fit inside it,
 # the LO is moved so that the center sits in the middle of the range.
@@ -143,11 +168,11 @@ class ResonatorSpecSteps(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.res_spec_steps")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.res_spec.steps")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.res_spec_steps")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.res_spec.steps")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -226,6 +251,44 @@ class ReadoutLength(ProtocolParameterBase):
         readout_pulse = nestedAttributeFromString(self.params, "opx.readout_pulse")()
         return nestedAttributeFromString(self.params, f"{q}.readout.{readout_pulse}.len")(value)
 
+@dataclass
+class PiLength(ProtocolParameterBase):
+    name: str = field(default="pi_length", init=False)
+    description: str = field(default="Length of plateau for flattop pulses, sigma for gaussian pulses", init=False)
+
+    # TODO: PiLength is the shape-specific scalable length parameter; it is not
+    # the exact pulse length.
+
+    def _dummy_getter(self):
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")()
+
+    def _dummy_setter(self, value):
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")(value)
+
+    def _qick_getter(self):
+        return _qick_pi_parameter(
+            self.params,
+            gaussian="gaussian_sigma",
+            flattop="flattop_length",
+        )()
+
+    def _qick_setter(self, value):
+        return _qick_pi_parameter(
+            self.params,
+            gaussian="gaussian_sigma",
+            flattop="flattop_length",
+        )(value)
+
+    def _opx_getter(self):
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")()
+
+    def _opx_setter(self, value):
+        q = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{q}.pulses.pi.len")(value)
+
 
 @dataclass
 class ReadoutGain(ProtocolParameterBase):
@@ -263,11 +326,11 @@ class StartReadoutFrequency(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.res_spec_start")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.res_spec.start_f")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.res_spec_start")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.res_spec.start_f")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -291,11 +354,11 @@ class EndReadoutFrequency(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.res_spec_end")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.res_spec.end_f")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.res_spec_end")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.res_spec.end_f")(value)
     
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -350,11 +413,11 @@ class ArtificialDetuning(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.artificial_detuning")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.qubit.detuning")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.artificial_detuning")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.qubit.detuning")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -479,11 +542,11 @@ class SaturationSpecSteps(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.sat_spec_steps")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.sat_spec.steps")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.sat_spec_steps")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.sat_spec.steps")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -510,11 +573,11 @@ class StartSaturationSpecFrequency(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.sat_spec_start")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.sat_spec.start_f")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.sat_spec_start")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.sat_spec.start_f")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -539,11 +602,11 @@ class EndSaturationSpecFrequency(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.sat_spec_end")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.sat_spec.end_f")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.sat_spec_end")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.sat_spec.end_f")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -598,11 +661,11 @@ class StartQubitGain(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.power_rabi_start")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.power_rabi.start_g")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.power_rabi_start")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.power_rabi.start_g")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -626,11 +689,11 @@ class EndQubitGain(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.power_rabi_end")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.power_rabi.end_g")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.power_rabi_end")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.power_rabi.end_g")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -654,11 +717,11 @@ class T1Steps(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.t1_steps")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t1.steps")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.t1_steps")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t1.steps")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -683,11 +746,11 @@ class T2ESteps(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.t2e_steps")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t2e.steps")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.t2e_steps")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t2e.steps")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -718,11 +781,11 @@ class T2RSteps(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.t2r_steps")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t2r.steps")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.t2r_steps")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t2r.steps")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -753,11 +816,11 @@ class PiSpecSteps(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pi_spec_steps")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.freq_steps")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pi_spec_steps")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.freq_steps")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -785,11 +848,11 @@ class StartPiSpecFrequency(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pi_spec_start")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.start_f")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pi_spec_start")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.start_f")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -814,11 +877,11 @@ class EndPiSpecFrequency(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pi_spec_end")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.end_f")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pi_spec_end")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.pi_spec.end_f")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -843,11 +906,11 @@ class NumGainSteps(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.gain_steps")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.power_rabi.steps")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.gain_steps")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.power_rabi.steps")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -874,19 +937,25 @@ class QubitGain(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.amp")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.gain")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.amp")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.gain")(value)
 
     def _qick_getter(self):
-        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.flattop_gain")()
+        return _qick_pi_parameter(
+            self.params,
+            gaussian="gaussian_gain",
+            flattop="flattop_gain",
+        )()
 
     def _qick_setter(self, value):
-        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.pulses.pi.flattop_gain")(value)
+        return _qick_pi_parameter(
+            self.params,
+            gaussian="gaussian_gain",
+            flattop="flattop_gain",
+        )(value)
 
     def _opx_getter(self):
         q = nestedAttributeFromString(self.params, "active.qubit")()
@@ -903,10 +972,12 @@ class QubitFrequency(ProtocolParameterBase):
     description: str = field(default="Frequency of the qubit", init=False)
 
     def _dummy_getter(self):
-        return self.params.qubit.f()
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.freq")()
 
     def _dummy_setter(self, value):
-        return self.params.qubit.f(value)
+        active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.freq")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
@@ -1023,11 +1094,11 @@ class NEchos(ProtocolParameterBase):
 
     def _dummy_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.n_echo")()
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t2e.n_echoes")()
 
     def _dummy_setter(self, value):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
-        return nestedAttributeFromString(self.params, f"{active_qubit}.n_echo")(value)
+        return nestedAttributeFromString(self.params, f"{active_qubit}.scripts.t2e.n_echoes")(value)
 
     def _qick_getter(self):
         active_qubit = nestedAttributeFromString(self.params, "active.qubit")()
