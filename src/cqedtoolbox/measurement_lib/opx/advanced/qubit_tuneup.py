@@ -1,4 +1,10 @@
-"""Doc goes here."""
+"""Single-qubit tune-up measurements and analyses for the OPX.
+
+The ``measure_*`` functions build their sweep (most with the ``*_opx_sweep`` helpers in
+``opx_sweeps.py``), run it with ``setup_measurements.run_measurement`` and return the data location.
+The ``analyze_*`` functions fit saved data and, with ``update=True``, write the result back to the
+parameter manager. Settings are read from the parameter manager, mostly under ``scripts.qubit_tuneup``.
+"""
 
 import numpy as np
 
