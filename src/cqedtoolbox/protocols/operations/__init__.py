@@ -4,14 +4,18 @@ How protocol data is saved
     labcore's protocol runner. Neither importing ``cqedtoolbox.protocols`` nor importing
     ``cqedtoolbox.setup_measurements`` sets that runner: set ``setup_measurements.options.platform``
     (it defaults to ``None``) and then call ``setup_measurements.setup_protocols()`` yourself, before
-    creating any operation. It calls labcore's ``configure_protocols`` with ``options.platform``, a
-    runner that saves with ``setup_measurements.run_measurement``, and ``setup_measurements.DATADIR``
-    as the data folder.
+    creating any operation. It calls labcore's ``configure_protocols`` with ``options.platform`` and
+    ``setup_measurements.DATADIR`` as the data folder, and, on QICK and OPX, a runner that saves with
+    ``setup_measurements.run_measurement``.
 
-    * On every platform (QICK, OPX and DUMMY) data is saved with ``run_measurement``, which adds the
-      parameter snapshot (``options.parameters``), one snapshot per instrument client,
-      ``python_environment``, ``current_commit`` and ``save_action_kwargs=True``. It raises before the
-      sweep runs if ``options.instrument_clients`` or ``options.parameters`` is not set.
+    * On QICK and OPX data is saved with ``run_measurement``, which adds the parameter snapshot
+      (``options.parameters``), one snapshot per instrument client, ``python_environment``,
+      ``current_commit`` and ``save_action_kwargs=True``. It raises before the sweep runs if
+      ``options.instrument_clients`` or ``options.parameters`` is not set.
+    * On DUMMY no runner is passed, so labcore's default runner (``run_and_save_sweep``) saves the
+      data to ``DATADIR`` without those snapshots, and ``options.instrument_clients`` and
+      ``options.parameters`` need not be set. If a runner was set earlier in the session (for example
+      by calling ``setup_protocols()`` on another platform first), labcore keeps that runner instead.
     * To change the platform after ``setup_protocols()`` has run, call labcore's
       ``configure_protocols(platform)``; the runner and data folder set by ``setup_protocols()`` stay.
 
