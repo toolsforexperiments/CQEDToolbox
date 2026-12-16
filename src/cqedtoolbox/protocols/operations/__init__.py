@@ -14,9 +14,9 @@ How protocol data is saved
     * To change the platform after ``setup_measurements`` is imported, call labcore's
       ``configure_protocols(platform)``; the runner and data folder set by ``setup_protocols()`` stay.
 
-    OPX operations get their sweep from the ``build_*_sweep`` helpers in
-    ``measurement_lib/opx/advanced/qubit_tuneup.py``, which only build the sweep (the matching
-    ``measure_*`` functions call them and then ``run_measurement``), so OPX data is saved under the
+    OPX operations get their sweep from the ``*_opx_sweep`` helpers in
+    ``measurement_lib/opx/advanced/opx_sweeps.py``, which only build the sweep (the matching
+    ``measure_*`` functions in ``qubit_tuneup.py`` call them and then ``run_measurement``), so OPX data is saved under the
     operation's ``name`` like every other platform.
 
     Data goes to ``setup_measurements.DATADIR`` (``os.getcwd()/data``, evaluated when

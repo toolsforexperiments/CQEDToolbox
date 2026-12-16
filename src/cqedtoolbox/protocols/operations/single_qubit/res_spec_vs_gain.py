@@ -30,8 +30,8 @@ from cqedtoolbox.protocols.operations.single_qubit.res_spec import (
     f0_fit_problems,
     fit_reliability_problem,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import (
-    build_pulse_resonator_spec_vs_readout_amp_sweep,
+from cqedtoolbox.measurement_lib.opx.advanced.opx_sweeps import (
+    pulse_resonator_spec_vs_readout_amp_opx_sweep,
     RESONATOR_SPEC_REPETITION_DELAY,
 )
 from cqedtoolbox.measurement_lib.opx import single_transmon
@@ -331,7 +331,7 @@ class ResonatorSpectroscopyVsGain(ProtocolOperation):
         neither, so restore the gain and set the delay yourself.
         """
         opx_check_readout_window(self.params)
-        return build_pulse_resonator_spec_vs_readout_amp_sweep()
+        return pulse_resonator_spec_vs_readout_amp_opx_sweep()
 
     def measure(self) -> Path:
         """On OPX, run with a short shot delay (``RESONATOR_SPEC_REPETITION_DELAY`` ns), then put back the previous delay

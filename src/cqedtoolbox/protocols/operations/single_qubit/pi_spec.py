@@ -28,7 +28,7 @@ from cqedtoolbox.protocols.parameters import (
     PiLength,
     opx_check_qubit_window,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_pi_spec_sweep
+from cqedtoolbox.measurement_lib.opx.advanced.opx_sweeps import pi_spec_opx_sweep
 from instrumentserver.helpers import nestedAttributeFromString
 
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import PiSpecProgram
@@ -290,7 +290,7 @@ class PiSpectroscopy(ProtocolOperation):
         Raises if the qubit frequency window does not fit the allowed IF range (read-only check).
         """
         opx_check_qubit_window(self.params, "scripts.qubit_tuneup.qubit_spec_range")
-        return build_pi_spec_sweep()
+        return pi_spec_opx_sweep()
 
     def _load_data_dummy(self):
         data = load_as_xr(self.data_loc)
