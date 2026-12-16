@@ -19,7 +19,7 @@ from cqedtoolbox.protocols.parameters import (
     ReadoutGain,
     ReadoutLength
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_readout_calibration_sweep
+from cqedtoolbox.measurement_lib.opx.advanced.opx_sweeps import readout_calibration_opx_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import SingleShotGroundProgram, SingleShotExcitedProgram
 
 
@@ -104,7 +104,7 @@ class ReadoutCalibration(ProtocolOperation):
 
         Returns the sweep without running or saving it (see ``sweep``).
         """
-        return build_readout_calibration_sweep(n_reps=int(self.repetitions()))
+        return readout_calibration_opx_sweep(n_reps=int(self.repetitions()))
 
     def measure(self) -> Path:
         """Measure ground and excited single shots.

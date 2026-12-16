@@ -26,7 +26,7 @@ class Options:
     instrument_clients: Optional[Dict[str, Client]] = None
     parameters: Optional[ProxyInstrument] = None
     qubit_defaults: Optional[callable]= lambda: None
-    platform: PlatformTypes = PlatformTypes.QICK
+    platform: PlatformTypes | None = None
 
 
 options = Options()
@@ -202,14 +202,25 @@ Saved data at {data_location}:
 
 
 def setup_protocols():
-    """Make ``run_measurement`` labcore's protocol runner, for platform ``options.platform``.
+    """Configure labcore's protocols for platform ``options.platform``.
 
-    Calls labcore's ``configure_protocols`` with ``options.platform``, ``_run_measurement_runner`` and
-    ``DATADIR``. Runs once, when this module is first imported; importing ``cqedtoolbox.protocols`` alone
-    does not call it.
+    Calls labcore's ``configure_protocols`` with ``options.platform`` and ``DATADIR``. On QICK and OPX it
+    also passes ``_run_measurement_runner``, so data is saved with ``run_measurement``; on DUMMY it passes
+    no runner, so labcore's default runner is used. Importing this module (or ``cqedtoolbox.protocols``) does not call it: set
+    ``options.platform`` first (it defaults to ``None``), then call this once, before creating any
+    protocol operation.
+
+    Raises ``RuntimeError`` if ``options.platform`` is ``None``.
     """
+    if options.platform is None:
+        valid = ", ".join(p.name for p in PlatformTypes)
+        raise RuntimeError(
+            f"options.platform is not set. Set it to a PlatformTypes member ({valid}) "
+            "before calling setup_protocols()."
+        )
+
     def _run_measurement_runner(sweep: Sweep, data_dir: str | Path, name: str) -> Path:
-        """Protocol runner: saves with ``run_measurement`` on every platform.
+        """Protocol runner for QICK and OPX: saves with ``run_measurement``.
 
         Has labcore's runner signature, ``runner(sweep, data_dir, name) -> Path``. ``data_dir`` is ignored:
         ``run_measurement`` always saves to ``DATADIR``. It needs ``options.instrument_clients`` and
@@ -217,7 +228,9 @@ def setup_protocols():
         """
         data_location, _ = run_measurement(sweep=sweep, name=name)
         return Path(data_location)
-    
-    configure_protocols(options.platform, runner=_run_measurement_runner, data_dir=DATADIR)
 
-setup_protocols()
+    if options.platform in (PlatformTypes.OPX, PlatformTypes.QICK):
+        configure_protocols(options.platform, runner=_run_measurement_runner, data_dir=DATADIR)
+    elif options.platform == PlatformTypes.DUMMY:
+        configure_protocols(options.platform, data_dir=DATADIR)
+

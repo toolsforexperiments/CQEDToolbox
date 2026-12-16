@@ -23,7 +23,7 @@ from cqedtoolbox.protocols.parameters import (
     NumGainSteps,
     Delay,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_power_rabi_sweep
+from cqedtoolbox.measurement_lib.opx.advanced.opx_sweeps import power_rabi_opx_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import AmplitudeRabiProgram
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -428,7 +428,7 @@ class PowerRabi(ProtocolOperation):
 
     def _build_sweep_opx(self):
         """OPX power Rabi sweep (amplitude relative to the current pi pulse). Returns the sweep without running or saving it (see ``sweep``)."""
-        return build_power_rabi_sweep()
+        return power_rabi_opx_sweep()
 
     def _build_sweep_dummy(self):
         """Synthetic power Rabi sweep over the configured gain range. Returns the sweep without running or saving it (see ``sweep``)."""

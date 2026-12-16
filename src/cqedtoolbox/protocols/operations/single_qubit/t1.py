@@ -28,7 +28,7 @@ from cqedtoolbox.protocols.parameters import (
     Delay,
     NEchos,
 )
-from cqedtoolbox.measurement_lib.opx.advanced.qubit_tuneup import build_t1_sweep
+from cqedtoolbox.measurement_lib.opx.advanced.opx_sweeps import t1_opx_sweep
 from cqedtoolbox.measurement_lib.qick.single_transmon_v2 import T1Program
 from cqedtoolbox.readout.qubit_readout import rotate_complex_qubit_data
 
@@ -313,7 +313,7 @@ class T1Operation(ProtocolOperation):
 
     def _build_sweep_opx(self):
         """OPX T1 sweep. Returns the sweep without running or saving it (see ``sweep``)."""
-        return build_t1_sweep()
+        return t1_opx_sweep()
 
     def measure(self) -> Path:
         """On QICK, run with ``n_echoes = 0`` (T1: no echo pulses) and restore the previous value afterwards.
