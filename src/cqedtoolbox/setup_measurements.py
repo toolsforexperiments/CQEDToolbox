@@ -26,7 +26,7 @@ class Options:
     instrument_clients: Optional[Dict[str, Client]] = None
     parameters: Optional[ProxyInstrument] = None
     qubit_defaults: Optional[callable]= lambda: None
-    platform: PlatformTypes = PlatformTypes.QICK
+    platform: PlatformTypes | None = None
 
 
 options = Options()
@@ -219,5 +219,3 @@ def setup_protocols():
         return Path(data_location)
     
     configure_protocols(options.platform, runner=_run_measurement_runner, data_dir=DATADIR)
-
-setup_protocols()
